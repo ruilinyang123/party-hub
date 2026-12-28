@@ -10,7 +10,9 @@ BASE = pathlib.Path(__file__).resolve().parent
 class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path: str) -> str:
         clean = path.split("?", 1)[0].split("#", 1)[0]
-        if clean.startswith("/games/"):
+        if clean in ("/ledger", "/ledger/"):
+            target = BASE / "hub" / "ledger.html"
+        elif clean.startswith("/games/"):
             rel = clean[len("/games/"):].lstrip("/")
             target = BASE / "static-games" / rel
         else:
