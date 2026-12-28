@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="gala">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>跨年派对游戏大厅 · Party Hub</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">🎉 2027 跨年派对</div>
+      <h1 id="hub-title">跨年派对游戏大厅</h1>
+      <p id="hub-subtitle">安卓 Pad 当主屏 · 手机扫码即玩 · 1~8 人全覆盖</p>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="countdown-pill" id="countdown-pill" title="距离 2027 跨年倒计时">
+        ⏳ 加载倒计时...
+      </div>
+      <button class="btn btn-gold" id="btn-hub-qr" type="button">
+        📱 手机扫码进大厅
+      </button>
+      <button class="btn btn-ghost" id="btn-theme" type="button" title="切换皮肤主题">
+        🎨 切换霓虹皮肤
+      </button>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <div class="filter-tabs" id="filter-tabs" role="tablist">
+      <button class="tab active" data-cat="all" type="button">全部游戏</button>
+      <button class="tab" data-cat="bigscreen" type="button">📺 Pad大屏+手机手柄</button>
+      <button class="tab" data-cat="p6_8" type="button">🔥 6~8人派对</button>
+      <button class="tab" data-cat="p3_5" type="button">🎲 3~5人小局</button>
+      <button class="tab" data-cat="deduction" type="button">🕵️ 推理桌游</button>
+      <button class="tab" data-cat="p1_2" type="button">⚡ 1~2人热场</button>
+    </div>
+
+    <div class="search-box">
+      <input
+        id="search-input"
+        type="search"
+        placeholder="搜索游戏名或玩法（如：卧底、拔河、冰球）..."
+        autocomplete="off"
+      />
+    </div>
+  </section>
+
+  <main class="container">
+    <div class="stats-bar">
+      <span id="game-count">共 0 款游戏</span>
+      <span class="tip-text">💡 提示：在 <code>hub/games.json</code> 中将任意游戏的 <code>enabled</code> 设为 <code>false</code> 即可隐藏筛选</span>
+    </div>
+
+    <div class="game-grid" id="game-grid"></div>
+  </main>
+
+  <footer class="footer">
+    <span>Party Hub 自托管聚会游戏中心 · 支持安卓 Pad / Android / iPhone 网页免安装直连</span>
+  </footer>
+
+  <!-- 二维码弹窗 -->
+  <div class="modal-backdrop" id="qr-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <button class="modal-close" id="qr-close" type="button" aria-label="关闭">✕</button>
+      <div class="modal-icon" id="qr-icon">📱</div>
+      <h2 id="qr-title">手机扫码加入</h2>
+      <p class="modal-desc" id="qr-desc">微信或手机相机扫码即可直接进入，无需下载 App</p>
+      <div class="qr-box" id="qr-container"></div>
+      <div class="qr-url-row">
+        <code id="qr-url-text"></code>
+        <button class="btn btn-sm btn-gold" id="btn-copy-url" type="button">复制链接</button>
+      </div>
+      <p class="modal-hint">若微信内体验受限，可点右上角「在浏览器中打开」</p>
+    </div>
+  </div>
+
+  <script src="./vendor/qrcode.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="A collection of fun mini-games built with HTML, CSS, and JavaScript.">
+    <meta name="keywords" content="mini-games, html, css, javascript, web games, fun games">
+    <meta name="author" content="Sukhi">
+    <meta name="theme-color" content="#0f1117">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <title>Mini-Game Hub</title>
+    <style>
+        :root {
+            --bg: #0f1117;
+            --panel: #171a23;
+            --panel-2: #1e2230;
+            --border: #2a2f3f;
+            --text: #e8eaf2;
+            --muted: #9aa1b5;
+            --accent: #8b5cf6;
+            --accent-2: #22d3ee;
+            --good: #34d399;
+            --gold: #fbbf24;
+            --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+        }
+        body.light-mode {
+            --bg: #eef1f7;
+            --panel: #ffffff;
+            --panel-2: #f3f5fa;
+            --border: #d8dce8;
+            --text: #232735;
+            --muted: #5b6274;
+            --shadow: 0 10px 30px rgba(35, 39, 53, .12);
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background:
+                radial-gradient(1000px 500px at 85% -10%, rgba(139, 92, 246, .14), transparent 60%),
+                radial-gradient(800px 400px at 0% 110%, rgba(34, 211, 238, .10), transparent 60%),
+                var(--bg);
+            color: var(--text);
+            transition: background-color .3s ease, color .3s ease;
+            animation: fadeIn .4s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 18px clamp(16px, 4vw, 40px);
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            cursor: pointer;
+            user-select: none;
+        }
+        .brand .logo { font-size: 1.6rem; }
+        .icon-btn {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            color: var(--text);
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: transform .15s ease, border-color .15s ease;
+        }
+        .icon-btn:hover { transform: translateY(-2px); border-color: var(--accent); }
+
+        .hero { text-align: center; padding: 20px 16px 8px; }
+        h1 {
+            font-size: clamp(2.2rem, 6vw, 3.4rem);
+            margin: 0 0 8px;
+            cursor: pointer;
+            user-select: none;
+            display: inline-block;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            transition: transform .25s ease;
+        }
+        h1:hover { transform: scale(1.03); }
+        .tagline { color: var(--muted); margin: 0 0 20px; font-size: 1.05rem; }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            align-items: center;
+            padding: 0 16px 8px;
+        }
+        .search-bar {
+            width: min(420px, 90vw);
+            padding: 12px 16px;
+            font-size: 1rem;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--panel);
+            color: var(--text);
+            outline: none;
+            transition: border-color .2s ease, box-shadow .2s ease;
+        }
+        .search-bar:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(139, 92, 246, .2); }
+        .search-bar::placeholder { color: var(--muted); }
+
+        .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 8px 16px 4px; }
+        .chip {
+            padding: 8px 16px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--panel);
+            color: var(--muted);
+            font-size: .92rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all .15s ease;
+        }
+        .chip:hover { border-color: var(--accent); color: var(--text); }
+        .chip.active {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #fff;
+            border-color: transparent;
+        }
+
+        .game-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+            gap: 16px;
+            padding: 20px clamp(16px, 4vw, 40px) 10px;
+            margin: 0 auto;
+            max-width: 1200px;
+            width: 100%;
+        }
+        .game {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            min-height: 160px;
+            padding: 18px 12px;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            background: var(--panel);
+            color: var(--text);
+            text-decoration: none;
+            text-align: center;
+            font-weight: 700;
+            font-size: 1.02rem;
+            box-shadow: var(--shadow);
+            transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+            animation: cardIn .4s ease backwards;
+        }
+        @keyframes cardIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+        .game:hover, .game:focus-visible {
+            transform: translateY(-5px) scale(1.02);
+            border-color: var(--accent);
+            box-shadow: 0 14px 34px rgba(139, 92, 246, .25);
+            outline: none;
+        }
+        .game .icon { font-size: 2.6rem; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .3)); }
+        .game .tag {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: .68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            color: var(--muted);
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            padding: 3px 8px;
+            border-radius: 999px;
+        }
+        .game .best {
+            font-size: .8rem;
+            font-weight: 600;
+            color: var(--gold);
+            min-height: 1.1em;
+        }
+        .game .desc { font-size: .78rem; font-weight: 400; color: var(--muted); }
+
+        .no-results { color: var(--muted); padding: 40px 16px; text-align: center; font-size: 1.1rem; display: none; }
+
+        .actions { text-align: center; padding: 14px 16px 30px; }
+        .btn {
+            padding: 12px 26px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #fff;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(139, 92, 246, .35);
+            transition: transform .15s ease, box-shadow .15s ease;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(139, 92, 246, .45); }
+        .btn:active { transform: translateY(0); }
+
+        footer {
+            margin-top: auto;
+            padding: 16px;
+            text-align: center;
+            color: var(--muted);
+            border-top: 1px solid var(--border);
+            font-size: .95rem;
+        }
+        footer .heart { color: #f87171; }
+
+        .confetti {
+            position: fixed;
+            top: -20px;
+            font-size: 1.4rem;
+            pointer-events: none;
+            z-index: 9999;
+            animation: confettiFall linear forwards;
+        }
+        @keyframes confettiFall {
+            to { transform: translateY(110vh) rotate(720deg); opacity: .2; }
+        }
+        .egg-msg {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: clamp(1.2rem, 4vw, 2rem);
+            font-weight: 800;
+            background: var(--panel);
+            border: 1px solid var(--accent);
+            border-radius: 16px;
+            padding: 18px 28px;
+            box-shadow: var(--shadow);
+            z-index: 9999;
+            pointer-events: none;
+            animation: eggPop .4s ease;
+        }
+        @keyframes eggPop { from { transform: translate(-50%, -50%) scale(.6); opacity: 0; } }
+
+        /* Achievements */
+        .ach-btn {
+            display: flex; align-items: center; gap: 6px;
+            background: var(--panel); border: 1px solid var(--border); color: var(--text);
+            height: 42px; padding: 0 14px; border-radius: 12px; font-size: .95rem;
+            font-weight: 700; cursor: pointer; transition: transform .15s ease, border-color .15s ease;
+        }
+        .ach-btn:hover { transform: translateY(-2px); border-color: var(--gold); }
+        .ach-btn span { color: var(--gold); }
+        .ach-modal {
+            position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+            background: rgba(10,12,18,.7); backdrop-filter: blur(4px); z-index: 100; padding: 18px;
+        }
+        .ach-modal.hidden { display: none; }
+        .ach-card {
+            background: var(--panel); border: 1px solid var(--border); border-radius: 20px;
+            box-shadow: var(--shadow); width: min(680px, 96vw); max-height: 84vh;
+            display: flex; flex-direction: column; overflow: hidden;
+            animation: eggPop .25s ease;
+        }
+        .ach-head {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 18px 22px 12px;
+        }
+        .ach-head h2 { margin: 0; font-size: 1.3rem; }
+        .ach-head .progress { color: var(--muted); font-size: .9rem; font-weight: 600; }
+        .ach-head .progress b { color: var(--gold); }
+        .ach-close {
+            background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+            width: 36px; height: 36px; border-radius: 10px; font-size: 1rem; cursor: pointer;
+        }
+        .ach-close:hover { border-color: var(--accent); }
+        .ach-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+            gap: 10px; padding: 6px 22px 22px; overflow-y: auto;
+        }
+        .ach {
+            display: flex; gap: 10px; align-items: center;
+            background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
+            padding: 10px 12px;
+        }
+        .ach .ach-icon { font-size: 1.7rem; line-height: 1; }
+        .ach .ach-name { font-weight: 700; font-size: .88rem; }
+        .ach .ach-desc { color: var(--muted); font-size: .75rem; line-height: 1.35; }
+        .ach.locked { opacity: .45; }
+        .ach.locked .ach-icon { filter: grayscale(1); }
+        .ach.earned { border-color: rgba(251,191,36,.5); box-shadow: 0 0 12px rgba(251,191,36,.12); }
+
+        /* Daily challenge banner */
+        .daily {
+            max-width: 1200px; width: calc(100% - 32px); margin: 6px auto 0;
+            display: flex; align-items: center; gap: 16px;
+            background: linear-gradient(120deg, rgba(139,92,246,.16), rgba(34,211,238,.10)), var(--panel);
+            border: 1px solid var(--border); border-radius: 16px; padding: 14px 18px;
+            box-shadow: var(--shadow);
+        }
+        .daily .d-icon { font-size: 2.4rem; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.3)); }
+        .daily .d-body { flex: 1; min-width: 0; }
+        .daily .d-label { font-size: .72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--accent-2); font-weight: 800; }
+        .daily .d-streak { color: var(--gold); }
+        .daily .d-name { font-size: 1.2rem; font-weight: 800; }
+        .daily .d-sub { color: var(--muted); font-size: .84rem; }
+        .daily .d-play {
+            padding: 11px 22px; border-radius: 12px; border: none; cursor: pointer; white-space: nowrap;
+            font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            box-shadow: 0 6px 18px rgba(139,92,246,.35); text-decoration: none; font-size: .95rem;
+            transition: transform .15s ease;
+        }
+        .daily .d-play:hover { transform: translateY(-2px); }
+        @media (max-width: 520px) { .daily { flex-wrap: wrap; } .daily .d-play { width: 100%; text-align: center; } }
+
+        /* Favorite star on cards */
+        .fav-star {
+            position: absolute; top: 8px; left: 8px; z-index: 2;
+            background: none; border: none; cursor: pointer; font-size: 1.15rem;
+            line-height: 1; padding: 4px; border-radius: 8px; color: var(--muted);
+            transition: transform .15s ease, color .15s ease;
+        }
+        .fav-star:hover { transform: scale(1.25); }
+        .fav-star.on { color: var(--gold); }
+        .game.fav { border-color: rgba(251,191,36,.4); }
+
+        /* Stats dashboard */
+        .stats-scroll { overflow-y: auto; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px,1fr)); gap: 10px; padding: 6px 22px 6px; }
+        .stat-tile { background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
+        .stat-tile .n {
+            font-size: 1.7rem; font-weight: 800;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .stat-tile .l { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .5px; margin-top: 2px; }
+        .section-title { padding: 14px 22px 4px; font-weight: 800; font-size: .95rem; }
+        .cat-row { display: flex; align-items: center; gap: 10px; padding: 4px 22px; font-size: .85rem; }
+        .cat-row .cn { width: 62px; color: var(--muted); text-transform: capitalize; }
+        .cat-track { flex: 1; height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+        .cat-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 999px; transition: width .4s ease; }
+        .cat-row .cv { width: 46px; text-align: right; color: var(--text); font-weight: 700; }
+        .best-list { padding: 4px 22px 6px; }
+        .best-item { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: .88rem; }
+        .best-item:last-child { border-bottom: none; }
+        .best-item .bv { color: var(--gold); font-weight: 700; white-space: nowrap; }
+        .best-item .bv.none { color: var(--muted); font-weight: 400; }
+        .data-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 22px 22px; }
+        .data-btn { flex: 1; min-width: 120px; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-weight: 700; cursor: pointer; font-size: .9rem; transition: border-color .15s ease, color .15s ease; }
+        .data-btn:hover { border-color: var(--accent); }
+        .data-btn.danger:hover { border-color: #f87171; color: #f87171; }
+
+        /* Accent picker popover */
+        .accent-pop {
+            position: absolute; top: 66px; right: clamp(16px,4vw,40px); z-index: 120;
+            background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+            box-shadow: var(--shadow); padding: 16px; width: 236px; animation: eggPop .2s ease;
+        }
+        .accent-pop.hidden { display: none; }
+        .accent-pop h3 { margin: 0 0 12px; font-size: .95rem; }
+        .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .swatch { display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; background: none; border: none; padding: 0; }
+        .swatch .box { width: 100%; aspect-ratio: 1; border-radius: 12px; border: 2px solid transparent; transition: transform .12s ease; }
+        .swatch:hover .box { transform: scale(1.08); }
+        .swatch.active .box { border-color: var(--text); box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+        .swatch .nm { font-size: .62rem; color: var(--muted); font-weight: 600; }
+    </style>
+    <script>
+        // Apply saved accent before first paint (shared 'mg-accent' key, read by every game too)
+        (function () {
+            try {
+                var p = JSON.parse(localStorage.getItem('mg-accent'));
+                if (p && p.length === 2) {
+                    var r = document.documentElement.style;
+                    r.setProperty('--accent', p[0]);
+                    r.setProperty('--accent-2', p[1]);
+                }
+            } catch (e) {}
+        })();
+    </script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand" title="Mini-Game Hub"><span class="logo">🕹️</span><span>Mini-Game Hub</span></div>
+        <div style="display:flex;gap:8px;align-items:center">
+            <button id="ach-btn" class="ach-btn" title="Achievements">🏅 <span id="ach-count">0/0</span></button>
+            <button id="stats-btn" class="icon-btn" title="Your stats">📊</button>
+            <button id="accent-btn" class="icon-btn" title="Accent theme">🎨</button>
+            <button id="theme-toggle" class="icon-btn" title="Toggle theme">☀️</button>
+        </div>
+    </header>
+
+    <div class="accent-pop hidden" id="accent-pop">
+        <h3>🎨 Accent Theme</h3>
+        <div class="swatches" id="swatches"></div>
+    </div>
+
+    <section class="hero">
+        <h1 id="game-title">Mini-Game Hub</h1>
+        <p class="tagline">15 seconds to fun — pick a game. Press <b>/</b> to search.</p>
+    </section>
+
+    <div class="daily" id="daily"></div>
+
+    <div class="controls">
+        <input type="text" id="search-bar" class="search-bar" placeholder="Search for a game…" autocomplete="off">
+    </div>
+    <div class="chips" id="chips"></div>
+
+    <main class="game-list" id="game-list"></main>
+    <p class="no-results" id="no-results">No games match your search 🤔</p>
+
+    <div class="actions">
+        <button id="random-game-button" class="btn">🎲 Play a Random Game</button>
+    </div>
+
+    <div class="ach-modal hidden" id="ach-modal">
+        <div class="ach-card">
+            <div class="ach-head">
+                <h2>🏅 Achievements</h2>
+                <div class="progress" id="ach-progress"></div>
+                <button class="ach-close" id="ach-close">✕</button>
+            </div>
+            <div class="ach-grid" id="ach-grid"></div>
+        </div>
+    </div>
+
+    <div class="ach-modal hidden" id="stats-modal">
+        <div class="ach-card">
+            <div class="ach-head">
+                <h2>📊 Your Stats</h2>
+                <button class="ach-close" id="stats-close">✕</button>
+            </div>
+            <div class="stats-scroll">
+                <div class="stats-grid" id="stats-grid"></div>
+                <div class="section-title">Progress by category</div>
+                <div id="cat-breakdown"></div>
+                <div class="section-title">Personal bests</div>
+                <div class="best-list" id="best-list"></div>
+                <div class="section-title">Your data</div>
+                <div class="data-actions">
+                    <button class="data-btn" id="export-btn">⬇️ Export</button>
+                    <button class="data-btn" id="import-btn">⬆️ Import</button>
+                    <button class="data-btn danger" id="reset-btn">🗑️ Reset all</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <input type="file" id="import-file" accept="application/json" style="display:none">
+
+    <footer>Made with <span class="heart">&hearts;</span> in India by Sukhi</footer>
+
+    <script>
+        const GAMES = [
+            { file: 'snake', name: 'Snake', icon: '🐍', tag: 'arcade', desc: 'Eat, grow, survive', best: { key: 'mg-best-snake', label: 'Best' } },
+            { file: '2048', name: '2048', icon: '🧩', tag: 'puzzle', desc: 'Merge to 2048', best: { key: 'mg-best-2048', label: 'Best' } },
+            { file: 'tic-tac-toe', name: 'Tic-Tac-Toe', icon: '⭕', tag: 'classic', desc: 'Beat the AI' },
+            { file: 'memory-match', name: 'Memory Match', icon: '🧠', tag: 'puzzle', desc: 'Find all pairs', best: { key: 'mg-best-memory', label: 'Best', suffix: ' moves' } },
+            { file: 'hangman', name: 'Hangman', icon: '🔤', tag: 'classic', desc: 'Guess the word', best: { key: 'mg-best-hangman', label: 'Streak' } },
+            { file: 'trivia', name: 'Trivia Quiz', icon: '💡', tag: 'puzzle', desc: '10 random questions', best: { key: 'mg-best-trivia', label: 'Best' } },
+            { file: 'breakout', name: 'Breakout', icon: '🧱', tag: 'arcade', desc: 'Smash the bricks', best: { key: 'mg-best-breakout', label: 'Best' } },
+            { file: 'flappy-bird', name: 'Flappy Bird', icon: '🐦', tag: 'arcade', desc: 'Tap to fly', best: { key: 'mg-best-flappy', label: 'Best' } },
+            { file: 'minesweeper', name: 'Minesweeper', icon: '💣', tag: 'puzzle', desc: 'Clear the field', best: { key: 'mg-best-mines-easy', label: 'Best', time: true } },
+            { file: 'rock-paper-scissors', name: 'Rock-Paper-Scissors', icon: '✊', tag: 'classic', desc: 'First to 5 wins', best: { key: 'mg-wins-rps', label: 'Match wins' } },
+            { file: 'space-invaders', name: 'Space Invaders', icon: '👾', tag: 'arcade', desc: 'Defend the Earth', best: { key: 'mg-best-invaders', label: 'Best' } },
+            { file: 'sudoku', name: 'Sudoku', icon: '🔢', tag: 'puzzle', desc: 'Logic classic', best: { key: 'mg-best-sudoku-easy', label: 'Best', time: true } },
+            { file: 'frogger', name: 'Frogger', icon: '🐸', tag: 'arcade', desc: 'Hop home safely', best: { key: 'mg-best-frogger', label: 'Best' } },
+            { file: 'whack-a-mole', name: 'Whack-a-Mole', icon: '🔨', tag: 'arcade', desc: '30s of bonking', best: { key: 'mg-best-whack', label: 'Best' } },
+            { file: 'pong', name: 'Pong', icon: '🏓', tag: 'classic', desc: 'vs AI or a friend', best: { key: 'mg-wins-pong', label: 'Match wins' } },
+            { file: 'typing-test', name: 'Typing Speed Test', icon: '⌨️', tag: 'skill', desc: 'How fast can you type?', best: { key: 'mg-best-typing', label: 'Best', suffix: ' WPM' } },
+            { file: 'doodle-jump', name: 'Doodle Jump', icon: '🟢', tag: 'arcade', desc: 'Bounce ever higher', best: { key: 'mg-best-doodle', label: 'Best' } },
+            { file: 'air-hockey', name: 'Air Hockey', icon: '🏒', tag: 'arcade', desc: 'First to 7 goals', best: { key: 'mg-wins-hockey', label: 'Match wins' } },
+            { file: 'connect-four', name: 'Connect Four', icon: '🔴', tag: 'classic', desc: 'Four in a row wins', best: { key: 'mg-wins-connect4', label: 'AI beaten' } },
+            { file: 'simon-says', name: 'Simon Says', icon: '🎵', tag: 'skill', desc: 'Repeat the pattern', best: { key: 'mg-best-simon', label: 'Best', suffix: ' rounds' } },
+            { file: 'wordle', name: 'Wordle', icon: '🟩', tag: 'puzzle', desc: 'Guess the word in 6', best: { key: 'mg-best-wordle', label: 'Streak' } },
+            { file: 'tetris', name: 'Tetris', icon: '🟪', tag: 'arcade', desc: 'The classic stacker', best: { key: 'mg-best-tetris', label: 'Best' } },
+            { file: 'reaction-time', name: 'Reaction Time', icon: '⚡', tag: 'skill', desc: 'How fast are you?', best: { key: 'mg-best-reaction', label: 'Best', suffix: ' ms' } },
+            { file: 'battleship', name: 'Battleship', icon: '🚢', tag: 'classic', desc: 'Sink the AI fleet', best: { key: 'mg-wins-battleship', label: 'Wins' } },
+            { file: 'pacman', name: 'Pac-Man', icon: '👻', tag: 'arcade', desc: 'Dots, ghosts, glory', best: { key: 'mg-best-pacman', label: 'Best' } },
+            { file: 'solitaire', name: 'Solitaire', icon: '🃏', tag: 'classic', desc: 'Klondike, draw 1 or 3', best: { key: 'mg-wins-solitaire', label: 'Wins' } },
+            { file: 'asteroids', name: 'Asteroids', icon: '☄️', tag: 'arcade', desc: 'Blast & drift', best: { key: 'mg-best-asteroids', label: 'Best' } },
+            { file: 'lights-out', name: 'Lights Out', icon: '💡', tag: 'puzzle', desc: 'Switch them all off', best: { key: 'mg-best-lightsout', label: 'Best', suffix: ' moves' } },
+            { file: 'dino-runner', name: 'Dino Runner', icon: '🦖', tag: 'arcade', desc: 'Jump, duck, survive', best: { key: 'mg-best-dino', label: 'Best' } },
+            { file: 'bubble-shooter', name: 'Bubble Shooter', icon: '🫧', tag: 'arcade', desc: 'Pop matching trios', best: { key: 'mg-best-bubbles', label: 'Best' } },
+            { file: 'nonogram', name: 'Nonogram', icon: '🖼️', tag: 'puzzle', desc: 'Picture logic puzzle', best: { key: 'mg-best-nonogram', label: 'Best', time: true } },
+            { file: 'checkers', name: 'Checkers', icon: '⚫', tag: 'classic', desc: 'Kings & captures vs AI', best: { key: 'mg-wins-checkers', label: 'AI beaten' } },
+            { file: 'aim-trainer', name: 'Aim Trainer', icon: '🎯', tag: 'skill', desc: '30s precision blitz', best: { key: 'mg-best-aim', label: 'Best' } },
+            { file: 'fruit-slicer', name: 'Fruit Slicer', icon: '🍉', tag: 'arcade', desc: 'Swipe, slice, combo', best: { key: 'mg-best-fruit', label: 'Best' } },
+            { file: 'sokoban', name: 'Sokoban', icon: '📦', tag: 'puzzle', desc: 'Push crates home', best: { key: 'mg-best-sokoban', label: 'Solved', suffix: '/12' } },
+            { file: 'blackjack', name: 'Blackjack', icon: '♠️', tag: 'classic', desc: 'Beat the dealer to 21', best: { key: 'mg-best-blackjack', label: 'Chips' } },
+            { file: 'number-memory', name: 'Number Memory', icon: '🧮', tag: 'skill', desc: 'How many digits?', best: { key: 'mg-best-numbermem', label: 'Best', suffix: ' digits' } },
+            { file: 'fifteen-puzzle', name: '15-Puzzle', icon: '🔢', tag: 'puzzle', desc: 'Slide tiles in order', best: { key: 'mg-best-15puzzle', label: 'Best', suffix: ' moves' } },
+            { file: 'lane-racer', name: 'Lane Racer', icon: '🏎️', tag: 'arcade', desc: 'Dodge the traffic', best: { key: 'mg-best-racer', label: 'Best' } },
+            { file: 'road-hopper', name: 'Road Hopper', icon: '🐔', tag: 'arcade', desc: 'Hop, don\'t stop', best: { key: 'mg-best-hopper', label: 'Best' } },
+            { file: 'tower-defense', name: 'Tower Defense', icon: '🗼', tag: 'arcade', desc: 'Hold the line', best: { key: 'mg-best-towerdef', label: 'Waves' } },
+            { file: 'higher-lower', name: 'Higher or Lower', icon: '🎴', tag: 'classic', desc: 'Call the next card', best: { key: 'mg-best-higherlower', label: 'Streak' } },
+            { file: 'dots-boxes', name: 'Dots & Boxes', icon: '✏️', tag: 'classic', desc: 'Claim the boxes vs AI', best: { key: 'mg-wins-dotsboxes', label: 'AI beaten' } },
+        ];
+        const TAGS = ['all', 'arcade', 'puzzle', 'classic', 'skill'];
+        let activeTag = 'all';
+
+        const listEl = document.getElementById('game-list');
+        const chipsEl = document.getElementById('chips');
+        const searchBar = document.getElementById('search-bar');
+        const noResults = document.getElementById('no-results');
+
+        function fmtTime(s) {
+            s = +s;
+            return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        }
+
+        function bestText(g) {
+            if (!g.best) return '';
+            const v = localStorage.getItem(g.best.key);
+            if (v === null || v === '' || +v === 0) return '';
+            return `🏆 ${g.best.label}: ${g.best.time ? fmtTime(v) : v}${g.best.suffix || ''}`;
+        }
+
+        // ---------- Favorites ----------
+        const FAV_KEY = 'mg-favorites';
+        function getFavs() { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch (e) { return []; } }
+        function toggleFav(file) {
+            const s = getFavs();
+            const i = s.indexOf(file);
+            if (i >= 0) s.splice(i, 1); else s.push(file);
+            localStorage.setItem(FAV_KEY, JSON.stringify(s));
+        }
+
+        function renderChips() {
+            const favCount = getFavs().length;
+            if (activeTag === 'fav' && !favCount) activeTag = 'all';
+            chipsEl.innerHTML = '';
+            const tags = favCount ? ['fav', ...TAGS] : TAGS;
+            tags.forEach(tag => {
+                const b = document.createElement('button');
+                b.className = 'chip' + (tag === activeTag ? ' active' : '');
+                b.textContent = tag === 'all' ? `All (${GAMES.length})`
+                    : tag === 'fav' ? `★ Favorites (${favCount})`
+                    : tag[0].toUpperCase() + tag.slice(1);
+                b.onclick = () => { activeTag = tag; renderChips(); renderGames(); };
+                chipsEl.appendChild(b);
+            });
+        }
+
+        function renderGames() {
+            const q = searchBar.value.trim().toLowerCase();
+            const favs = getFavs();
+            listEl.innerHTML = '';
+            let shown = 0;
+            // favorites float to the top; otherwise original order (stable sort)
+            const ordered = GAMES.map((g, i) => ({ g, i }))
+                .sort((a, b) => (favs.includes(b.g.file) ? 1 : 0) - (favs.includes(a.g.file) ? 1 : 0));
+            ordered.forEach(({ g }) => {
+                const fav = favs.includes(g.file);
+                if (activeTag === 'fav' && !fav) return;
+                if (activeTag !== 'all' && activeTag !== 'fav' && g.tag !== activeTag) return;
+                if (q && !(g.name.toLowerCase().includes(q) || g.tag.includes(q) || g.desc.toLowerCase().includes(q))) return;
+                const a = document.createElement('a');
+                a.className = 'game' + (fav ? ' fav' : '');
+                a.href = g.file + '.html';
+                a.style.animationDelay = (shown * 30) + 'ms';
+                a.innerHTML = `
+                    <button class="fav-star ${fav ? 'on' : ''}" title="${fav ? 'Remove favorite' : 'Add favorite'}" aria-label="Toggle favorite">${fav ? '★' : '☆'}</button>
+                    <span class="tag">${g.tag}</span>
+                    <span class="icon">${g.icon}</span>
+                    <span>${g.name}</span>
+                    <span class="desc">${g.desc}</span>
+                    <span class="best">${bestText(g)}</span>`;
+                a.querySelector('.fav-star').addEventListener('click', e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleFav(g.file);
+                    renderChips();
+                    renderGames();
+                });
+                listEl.appendChild(a);
+                shown++;
+            });
+            noResults.style.display = shown ? 'none' : 'block';
+        }
+
+        searchBar.addEventListener('input', renderGames);
+        document.addEventListener('keydown', e => {
+            if (e.key === '/' && document.activeElement !== searchBar) {
+                e.preventDefault();
+                searchBar.focus();
+            }
+        });
+
+        document.getElementById('random-game-button').addEventListener('click', () => {
+            const g = GAMES[Math.floor(Math.random() * GAMES.length)];
+            window.location.href = g.file + '.html';
+        });
+
+        // Theme toggle (shared 'theme' key across all pages)
+        const themeToggle = document.getElementById('theme-toggle');
+        function applyTheme() {
+            const light = localStorage.getItem('theme') === 'light';
+            document.body.classList.toggle('light-mode', light);
+            themeToggle.textContent = light ? '🌙' : '☀️';
+        }
+        themeToggle.addEventListener('click', () => {
+            localStorage.setItem('theme', localStorage.getItem('theme') === 'light' ? 'dark' : 'light');
+            applyTheme();
+        });
+        applyTheme();
+
+        // Easter egg: click the title 5 times for confetti
+        const gameTitle = document.getElementById('game-title');
+        let clickCount = 0, eggTimeout;
+        gameTitle.addEventListener('click', () => {
+            clickCount++;
+            clearTimeout(eggTimeout);
+            if (clickCount === 5) {
+                clickCount = 0;
+                const msg = document.createElement('div');
+                msg.className = 'egg-msg';
+                msg.textContent = '🎉 You found the Easter Egg! 🎉';
+                document.body.appendChild(msg);
+                setTimeout(() => msg.remove(), 2500);
+                const pieces = ['🎉', '⭐', '🎊', '💜', '🎮', '✨'];
+                for (let i = 0; i < 40; i++) {
+                    const c = document.createElement('div');
+                    c.className = 'confetti';
+                    c.textContent = pieces[Math.floor(Math.random() * pieces.length)];
+                    c.style.left = Math.random() * 100 + 'vw';
+                    c.style.animationDuration = (1.6 + Math.random() * 1.6) + 's';
+                    c.style.animationDelay = (Math.random() * 0.5) + 's';
+                    document.body.appendChild(c);
+                    setTimeout(() => c.remove(), 4000);
+                }
+            }
+            eggTimeout = setTimeout(() => { clickCount = 0; }, 2000);
+        });
+
+        // ---------- Achievements (derived live from the games' saved scores) ----------
+        const ls = k => localStorage.getItem(k);
+        const gte = (k, n) => +ls(k) >= n;
+        const lteNZ = (k, n) => { const v = +ls(k); return v > 0 && v <= n; };
+        const hasAny = (...keys) => keys.some(k => ls(k) !== null && ls(k) !== '');
+
+        const ACHIEVEMENTS = [
+            { icon: '🐍', name: 'Snake Charmer', desc: 'Eat 20 apples in one Snake run', check: () => gte('mg-best-snake', 20) },
+            { icon: '🧩', name: 'Tile Tactician', desc: 'Score 3,000+ in 2048', check: () => gte('mg-best-2048', 3000) },
+            { icon: '🐦', name: 'Frequent Flyer', desc: 'Score 10 in Flappy Bird', check: () => gte('mg-best-flappy', 10) },
+            { icon: '🥇', name: 'Sky Legend', desc: 'Score 30 in Flappy Bird', check: () => gte('mg-best-flappy', 30) },
+            { icon: '🧱', name: 'Wrecking Ball', desc: 'Score 500+ in Breakout', check: () => gte('mg-best-breakout', 500) },
+            { icon: '👾', name: 'Earth Defender', desc: 'Score 500+ in Space Invaders', check: () => gte('mg-best-invaders', 500) },
+            { icon: '🐸', name: 'Pond Hopper', desc: 'Score 300+ in Frogger', check: () => gte('mg-best-frogger', 300) },
+            { icon: '🔨', name: 'Mole Mauler', desc: 'Score 40+ in Whack-a-Mole', check: () => gte('mg-best-whack', 40) },
+            { icon: '🧠', name: 'Photographic Memory', desc: 'Beat Memory 4×4 in 12 moves or fewer', check: () => lteNZ('mg-best-memory', 12) },
+            { icon: '💣', name: 'Bomb Squad', desc: 'Clear any Minesweeper board', check: () => hasAny('mg-best-mines-easy', 'mg-best-mines-medium', 'mg-best-mines-hard') },
+            { icon: '🔢', name: 'Sudoku Solver', desc: 'Solve any Sudoku puzzle', check: () => hasAny('mg-best-sudoku-easy', 'mg-best-sudoku-medium', 'mg-best-sudoku-hard') },
+            { icon: '🔤', name: 'Word Wizard', desc: '3-win streak in Hangman', check: () => gte('mg-best-hangman', 3) },
+            { icon: '💡', name: 'Know-It-All', desc: 'Score 120+ in one Trivia round', check: () => gte('mg-best-trivia', 120) },
+            { icon: '🟩', name: 'On a Roll', desc: '3-win streak in Wordle', check: () => gte('mg-best-wordle', 3) },
+            { icon: '🎵', name: 'Sharp Ears', desc: 'Reach round 10 in Simon Says', check: () => gte('mg-best-simon', 10) },
+            { icon: '⌨️', name: 'Keyboard Warrior', desc: 'Type 60+ WPM', check: () => gte('mg-best-typing', 60) },
+            { icon: '🏓', name: 'Paddle Pro', desc: 'Win a Pong match vs the AI', check: () => gte('mg-wins-pong', 1) },
+            { icon: '🏒', name: 'Ice Breaker', desc: 'Win an Air Hockey match', check: () => gte('mg-wins-hockey', 1) },
+            { icon: '🔴', name: 'Four Sight', desc: 'Beat the Connect Four AI', check: () => gte('mg-wins-connect4', 1) },
+            { icon: '✊', name: 'Hand of Fate', desc: 'Win 5 Rock-Paper-Scissors matches', check: () => gte('mg-wins-rps', 5) },
+            { icon: '🟪', name: 'Stack Master', desc: 'Score 5,000+ in Tetris', check: () => gte('mg-best-tetris', 5000) },
+            { icon: '🟢', name: 'To the Moon', desc: 'Reach height 500 in Doodle Jump', check: () => gte('mg-best-doodle', 500) },
+            { icon: '⚡', name: 'Lightning Reflexes', desc: 'Average under 250 ms in Reaction Time', check: () => lteNZ('mg-best-reaction', 250) },
+            { icon: '🚢', name: 'Fleet Admiral', desc: 'Win a game of Battleship', check: () => gte('mg-wins-battleship', 1) },
+            { icon: '👻', name: 'Ghost Buster', desc: 'Score 1,000+ in Pac-Man', check: () => gte('mg-best-pacman', 1000) },
+            { icon: '🃏', name: 'Patience Pays', desc: 'Win a game of Solitaire', check: () => gte('mg-wins-solitaire', 1) },
+            { icon: '☄️', name: 'Rock Crusher', desc: 'Score 2,500+ in Asteroids', check: () => gte('mg-best-asteroids', 2500) },
+            { icon: '💡', name: 'Bright Spark', desc: 'Beat Lights Out (medium) in 10 moves or fewer', check: () => lteNZ('mg-best-lightsout', 10) },
+            { icon: '🦖', name: 'Prehistoric Pro', desc: 'Score 1,000+ in Dino Runner', check: () => gte('mg-best-dino', 1000) },
+            { icon: '🫧', name: 'Pop Star', desc: 'Score 2,000+ in Bubble Shooter', check: () => gte('mg-best-bubbles', 2000) },
+            { icon: '🖼️', name: 'Pixel Perfect', desc: 'Solve any Nonogram', check: () => hasAny('mg-best-nonogram', 'mg-best-nonogram-8', 'mg-best-nonogram-10') },
+            { icon: '👑', name: 'King Me', desc: 'Beat the Checkers AI', check: () => gte('mg-wins-checkers', 1) },
+            { icon: '🎯', name: 'Sharpshooter', desc: 'Score 5,000+ in Aim Trainer', check: () => gte('mg-best-aim', 5000) },
+            { icon: '🍉', name: 'Fruit Frenzy', desc: 'Score 300+ in Fruit Slicer', check: () => gte('mg-best-fruit', 300) },
+            { icon: '📦', name: 'Warehouse Boss', desc: 'Solve 6 Sokoban levels', check: () => gte('mg-best-sokoban', 6) },
+            { icon: '♠️', name: 'High Roller', desc: 'Grow your Blackjack stack to 500 chips', check: () => gte('mg-best-blackjack', 500) },
+            { icon: '🧮', name: 'Digit Wizard', desc: 'Recall a 10-digit number in Number Memory', check: () => gte('mg-best-numbermem', 10) },
+            { icon: '🔢', name: 'Smooth Slider', desc: 'Solve the 4×4 15-Puzzle', check: () => hasAny('mg-best-15puzzle') },
+            { icon: '🏎️', name: 'Street Legal', desc: 'Score 1,000+ in Lane Racer', check: () => gte('mg-best-racer', 1000) },
+            { icon: '🐔', name: 'Road Warrior', desc: 'Score 100+ in Road Hopper', check: () => gte('mg-best-hopper', 100) },
+            { icon: '🗼', name: 'Tower Tactician', desc: 'Survive 10 waves in Tower Defense', check: () => gte('mg-best-towerdef', 10) },
+            { icon: '🎴', name: 'Hot Streak', desc: 'Call 8 cards in a row in Higher or Lower', check: () => gte('mg-best-higherlower', 8) },
+            { icon: '✏️', name: 'Boxed In', desc: 'Beat the Dots & Boxes AI', check: () => gte('mg-wins-dotsboxes', 1) },
+        ];
+        // meta-achievement counts the others
+        ACHIEVEMENTS.push({
+            icon: '🏆', name: 'Trophy Hunter', desc: 'Earn 15 other achievements',
+            check: () => ACHIEVEMENTS.slice(0, -1).filter(a => a.check()).length >= 15
+        });
+
+        const achModal = document.getElementById('ach-modal');
+        function renderAchievements() {
+            const grid = document.getElementById('ach-grid');
+            grid.innerHTML = '';
+            let earned = 0;
+            ACHIEVEMENTS.forEach(a => {
+                const ok = a.check();
+                if (ok) earned++;
+                const d = document.createElement('div');
+                d.className = 'ach ' + (ok ? 'earned' : 'locked');
+                d.innerHTML = `<div class="ach-icon">${a.icon}</div>
+                    <div><div class="ach-name">${a.name}</div><div class="ach-desc">${a.desc}</div></div>`;
+                grid.appendChild(d);
+            });
+            document.getElementById('ach-count').textContent = `${earned}/${ACHIEVEMENTS.length}`;
+            document.getElementById('ach-progress').innerHTML = `<b>${earned}</b> of ${ACHIEVEMENTS.length} unlocked`;
+        }
+        document.getElementById('ach-btn').onclick = () => {
+            renderAchievements();
+            achModal.classList.remove('hidden');
+        };
+        document.getElementById('ach-close').onclick = () => achModal.classList.add('hidden');
+        achModal.addEventListener('click', e => { if (e.target === achModal) achModal.classList.add('hidden'); });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                achModal.classList.add('hidden');
+                document.getElementById('stats-modal').classList.add('hidden');
+                document.getElementById('accent-pop').classList.add('hidden');
+            }
+        });
+
+        // ---------- Accent theme ----------
+        const ACCENT_KEY = 'mg-accent';
+        const ACCENTS = [
+            { name: 'Nebula', c: ['#8b5cf6', '#22d3ee'] },
+            { name: 'Sunset', c: ['#fb7185', '#fbbf24'] },
+            { name: 'Emerald', c: ['#10b981', '#a3e635'] },
+            { name: 'Crimson', c: ['#ef4444', '#f59e0b'] },
+            { name: 'Ocean', c: ['#3b82f6', '#06b6d4'] },
+            { name: 'Bubblegum', c: ['#d946ef', '#f472b6'] },
+        ];
+        function currentAccent() {
+            try { const p = JSON.parse(localStorage.getItem(ACCENT_KEY)); if (p && p.length === 2) return p; } catch (e) {}
+            return ACCENTS[0].c;
+        }
+        function applyAccent() {
+            const p = currentAccent();
+            document.documentElement.style.setProperty('--accent', p[0]);
+            document.documentElement.style.setProperty('--accent-2', p[1]);
+        }
+        function renderSwatches() {
+            const cur = JSON.stringify(currentAccent());
+            const wrap = document.getElementById('swatches');
+            wrap.innerHTML = '';
+            ACCENTS.forEach(a => {
+                const on = JSON.stringify(a.c) === cur;
+                const s = document.createElement('button');
+                s.className = 'swatch' + (on ? ' active' : '');
+                s.title = a.name;
+                s.innerHTML = `<span class="box" style="background:linear-gradient(135deg,${a.c[0]},${a.c[1]})"></span><span class="nm">${a.name}</span>`;
+                s.onclick = () => {
+                    localStorage.setItem(ACCENT_KEY, JSON.stringify(a.c));
+                    applyAccent();
+                    renderSwatches();
+                };
+                wrap.appendChild(s);
+            });
+        }
+        const accentPop = document.getElementById('accent-pop');
+        document.getElementById('accent-btn').onclick = e => {
+            e.stopPropagation();
+            renderSwatches();
+            accentPop.classList.toggle('hidden');
+        };
+        document.addEventListener('click', e => {
+            if (!accentPop.classList.contains('hidden') && !accentPop.contains(e.target) && e.target.id !== 'accent-btn') {
+                accentPop.classList.add('hidden');
+            }
+        });
+
+        // ---------- Daily challenge ----------
+        function ymd(d) {
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+        function renderDaily() {
+            const today = new Date();
+            const seed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
+            const g = GAMES[seed % GAMES.length];
+            const streak = +localStorage.getItem('mg-daily-streak') || 0;
+            const last = localStorage.getItem('mg-daily-last');
+            const doneToday = last === ymd(today);
+            const el = document.getElementById('daily');
+            el.innerHTML = `
+                <span class="d-icon">${g.icon}</span>
+                <div class="d-body">
+                    <div class="d-label">🔥 Daily Challenge${streak > 1 ? ` · <span class="d-streak">${streak}-day streak</span>` : ''}</div>
+                    <div class="d-name">${g.name}</div>
+                    <div class="d-sub">${g.desc} — a fresh pick every day.</div>
+                </div>
+                <a class="d-play" href="${g.file}.html" id="daily-play">${doneToday ? 'Play again ▶' : 'Play ▶'}</a>`;
+            document.getElementById('daily-play').addEventListener('click', () => {
+                const t = ymd(today);
+                if (last === t) return; // already counted today
+                const y = new Date(today); y.setDate(y.getDate() - 1);
+                const streakNow = last === ymd(y) ? streak + 1 : 1;
+                localStorage.setItem('mg-daily-streak', streakNow);
+                localStorage.setItem('mg-daily-last', t);
+            });
+        }
+
+        // ---------- Stats dashboard ----------
+        function rawBest(g) {
+            if (!g.best) return null;
+            const v = localStorage.getItem(g.best.key);
+            if (v === null || v === '' || +v === 0) return null;
+            return `${g.best.label}: ${g.best.time ? fmtTime(v) : v}${g.best.suffix || ''}`;
+        }
+        const statsModal = document.getElementById('stats-modal');
+        function renderStats() {
+            const played = GAMES.filter(rawBest).length;
+            const earned = ACHIEVEMENTS.filter(a => a.check()).length;
+            const favN = getFavs().length;
+            const streak = +localStorage.getItem('mg-daily-streak') || 0;
+            document.getElementById('stats-grid').innerHTML = [
+                [`${played}/${GAMES.length}`, 'Games played'],
+                [`${earned}/${ACHIEVEMENTS.length}`, 'Achievements'],
+                [favN, 'Favorites'],
+                [streak, 'Daily streak'],
+            ].map(([n, l]) => `<div class="stat-tile"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+
+            const cats = TAGS.filter(t => t !== 'all');
+            document.getElementById('cat-breakdown').innerHTML = cats.map(c => {
+                const inCat = GAMES.filter(g => g.tag === c);
+                const done = inCat.filter(rawBest).length;
+                const pct = inCat.length ? Math.round(done / inCat.length * 100) : 0;
+                return `<div class="cat-row"><span class="cn">${c}</span><span class="cat-track"><span class="cat-fill" style="width:${pct}%"></span></span><span class="cv">${done}/${inCat.length}</span></div>`;
+            }).join('');
+
+            document.getElementById('best-list').innerHTML = GAMES.map(g => {
+                const b = rawBest(g);
+                return `<div class="best-item"><span class="bn">${g.icon} ${g.name}</span><span class="bv ${b ? '' : 'none'}">${b || 'Not played yet'}</span></div>`;
+            }).join('');
+        }
+        document.getElementById('stats-btn').onclick = () => { renderStats(); statsModal.classList.remove('hidden'); };
+        document.getElementById('stats-close').onclick = () => statsModal.classList.add('hidden');
+        statsModal.addEventListener('click', e => { if (e.target === statsModal) statsModal.classList.add('hidden'); });
+
+        // ---------- Backup / restore ----------
+        function exportData() {
+            const data = {};
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && (k.startsWith('mg-') || k === 'theme')) data[k] = localStorage.getItem(k);
+            }
+            const blob = new Blob([JSON.stringify({ app: 'mini-game-hub', exported: new Date().toISOString(), data }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'mini-games-backup-' + ymd(new Date()) + '.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        function importData(file) {
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const parsed = JSON.parse(reader.result);
+                    const data = parsed && parsed.data ? parsed.data : parsed;
+                    if (!data || typeof data !== 'object') throw new Error('bad');
+                    let n = 0;
+                    Object.entries(data).forEach(([k, v]) => {
+                        if (typeof k === 'string' && (k.startsWith('mg-') || k === 'theme') && v != null) {
+                            localStorage.setItem(k, String(v));
+                            n++;
+                        }
+                    });
+                    applyTheme(); applyAccent();
+                    renderChips(); renderGames(); renderAchievements(); renderStats(); renderDaily();
+                    alert(`Restored ${n} saved values ✅`);
+                } catch (e) {
+                    alert('That file could not be read as a Mini-Game Hub backup.');
+                }
+            };
+            reader.readAsText(file);
+        }
+        function resetData() {
+            if (!confirm('Erase ALL saved scores, favorites, streaks and achievements? This cannot be undone.')) return;
+            const kill = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith('mg-')) kill.push(k);
+            }
+            kill.forEach(k => localStorage.removeItem(k));
+            applyAccent();
+            renderChips(); renderGames(); renderAchievements(); renderStats(); renderDaily();
+        }
+        document.getElementById('export-btn').onclick = exportData;
+        document.getElementById('import-btn').onclick = () => document.getElementById('import-file').click();
+        document.getElementById('import-file').addEventListener('change', e => {
+            if (e.target.files[0]) importData(e.target.files[0]);
+            e.target.value = '';
+        });
+        document.getElementById('reset-btn').onclick = resetData;
+
+        applyAccent();
+        renderDaily();
+        renderChips();
+        renderGames();
+        renderAchievements();
+
+        // PWA: offline caching + install support (https/localhost only)
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+            navigator.serviceWorker.register('sw.js').catch(() => {});
+        }
+    </script>
+</body>
+</html>

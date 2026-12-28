@@ -1,0 +1,39 @@
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: party-hub-gateway
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8091:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./hub:/usr/share/nginx/html/hub:ro
+      - ./static-games:/usr/share/nginx/html/games:ro
+    depends_on:
+      - arcade
+      - werewolf
+
+  arcade:
+    build:
+      context: ./services/arcade
+      dockerfile: Dockerfile
+    container_name: party-hub-arcade
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - BASE_PATH=/arcade
+
+  werewolf:
+    build:
+      context: ./services/werewolf
+      dockerfile: Dockerfile
+    container_name: party-hub-werewolf
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      - NODE_ENV=production
+      - PORT=3011
+      - FRONTEND_DIST=/app/frontend-dist

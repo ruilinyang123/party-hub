@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <title>捉鬼大师 PRO - 完美适配版</title>
+    <style>
+        :root { --primary: #f39c12; --secondary: #3498db; --ghost: #2c3e50; --bg: #f5f6fa; --card-bg: #ffffff; }
+        
+        /* 核心修复 1: 防止页面左右横向滚动 */
+        body { 
+            font-family: -apple-system, sans-serif; 
+            background: var(--bg); 
+            margin: 0; 
+            display: flex; 
+            justify-content: center; 
+            min-height: 100vh;
+            overflow-x: hidden; 
+        }
+
+        .app-container { 
+            width: 100%; 
+            max-width: 480px; 
+            padding: 20px; 
+            box-sizing: border-box; 
+        }
+
+        .page { display: none; animation: fadeIn 0.3s ease; }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .glass-card { background: var(--card-bg); border-radius: 20px; padding: 20px; box-shadow: 0 8px 20px rgba(0,0,0,0.06); margin-bottom: 20px; }
+        .section-title { font-weight: bold; font-size: 0.9rem; color: #7f8c8d; margin-bottom: 15px; display: block; }
+        .role-tag-container { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .role-mini-tag { padding: 4px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: bold; background: #f1f2f6; }
+        .tag-a { background: #e1f5fe; color: #039be5; }
+        .tag-b { background: #fff3e0; color: #fb8c00; }
+        .tag-w { background: #f3e5f5; color: #9b59b6; }
+        .tag-g { background: #feeef2; color: #e91e63; }
+        
+        /* 核心修复 2: 卡片尺寸优化 */
+        .card-container { 
+            width: 100%; /* 强制宽度铺满容器 */
+            /* 高度改为视窗高度的40%，或者最小260px，避免在小屏上太大 */
+            height: 40vh; 
+            min-height: 260px;
+            max-height: 350px;
+            perspective: 1000px; 
+            margin: 20px 0; 
+        }
+        
+        .card-inner { position: relative; width: 100%; height: 100%; text-align: center; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); transform-style: preserve-3d; cursor: pointer; }
+        .card-inner.flipped { transform: rotateY(180deg); }
+        
+        .card-front, .card-back { 
+            position: absolute; width: 100%; height: 100%; 
+            backface-visibility: hidden; 
+            border-radius: 25px; 
+            display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            padding: 15px; /* 减小内边距 */
+            box-sizing: border-box; /* 确保padding不撑大宽度 */
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1); 
+        }
+        .card-front { background: var(--primary); color: white; }
+        .card-back { background: white; border: 4px solid var(--primary); transform: rotateY(180deg); }
+        
+        /* 字体大小微调，防止溢出 */
+        #front-icon { font-size: 3rem; margin-bottom: 10px; }
+        #word-val { font-size: 1.8rem; font-weight: bold; margin: 15px 0; line-height: 1.2; word-break: break-all; }
+        .lobby-link { display: block; margin: 0 auto; padding: 12px 18px; background: transparent; border: none; border-radius: 8px; color: #666; font-size: 0.85rem; cursor: pointer; }
+        .lobby-link:hover { background: #e9ebf0; }
+        .lobby-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+        /* 投票区 */
+        .status-header { background: #2d3436; color: white; padding: 15px; border-radius: 15px; margin-bottom: 20px; cursor: pointer; position: relative; }
+        .eye { position: absolute; right: 15px; }
+        .names-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .name-input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #ddd; box-sizing: border-box; }
+        .btn { background: var(--ghost); color: white; border: none; padding: 16px; border-radius: 15px; font-size: 1.1rem; font-weight: bold; width: 100%; cursor: pointer; }
+        .vote-item { background: white; padding: 18px; border-radius: 15px; text-align: center; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.04); }
+        .vote-item.out { background: #dfe6e9; color: #b2bec3; text-decoration: line-through; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="page-1" class="page active">
+        <h1>👻 捉鬼发牌助手</h1>
+        <div class="glass-card">
+            <span class="section-title">游戏配置</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <span>总人数</span>
+                <div style="display:flex; align-items:center; gap:15px;">
+                    <button onclick="changeTotal(-1)" style="width:30px; height:30px; border-radius:50%; border:none;">-</button>
+                    <b id="ui-total">6</b>
+                    <button onclick="changeTotal(1)" style="width:30px; height:30px; border-radius:50%; border:none;">+</button>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span>加入白板(好人阵营)</span>
+                <input type="checkbox" id="check-blank" onchange="renderSetup()">
+            </div>
+            <div class="role-tag-container" id="ui-role-tags"></div>
+        </div>
+
+        <div class="glass-card">
+            <span class="section-title">选择词库分类</span>
+            <select id="select-topic" style="width:100%; padding:10px; border-radius:8px; border:1px solid #ddd;"></select>
+        </div>
+
+        <div class="glass-card">
+            <span class="section-title">玩家名单 (自动保存)</span>
+            <div class="names-grid" id="names-container"></div>
+        </div>
+        <button class="btn" onclick="onStart()">洗牌并开始</button>
+    </div>
+
+    <div id="page-2" class="page">
+        <h2 style="text-align:center;">身份发放</h2>
+        <p id="turn-hint" style="text-align:center; color:#666;"></p>
+        
+        <div class="card-container" onclick="handleFlip()">
+            <div class="card-inner" id="card-inner">
+                <div class="card-front">
+                    <div id="front-icon">🤫</div>
+                    <div id="p-name" style="font-size:1.4rem; font-weight:bold;"></div>
+                    <p id="front-tip">点击翻牌</p>
+                </div>
+                <div class="card-back">
+                    <div id="role-label" style="font-size:0.9rem; color:var(--primary); font-weight:bold;"></div>
+                    <div id="word-val"></div>
+                    <p style="font-size:0.8rem; color:#95a5a6;">点击隐藏并传递手机</p>
+                </div>
+            </div>
+        </div>
+        <button type="button" class="lobby-link" onclick="returnToLobby()">回到大厅</button>
+    </div>
+
+    <div id="page-3" class="page">
+        <h2 style="text-align:center;">投票讨论</h2>
+        <div class="status-header" onclick="toggleStatus()">
+            <span id="st-title">📊 存活统计 (已隐藏)</span>
+            <span class="eye" id="st-eye">👁️‍🗨️</span>
+            <div id="st-content" style="display:none; margin-top:10px; border-top:1px solid #555; padding-top:10px;"></div>
+        </div>
+        <div class="names-grid" id="vote-list"></div>
+        <button class="btn" style="margin-top:20px; background:#95a5a6;" onclick="resetToSetup()">再来一局 (保留设置)</button>
+    </div>
+</div>
+
+<script src="./shared_word_bank.js"></script>
+<script>
+const library = window.PARTY_GAME_SHARED_WORD_BANK || {};
+let state = { total: 6, a:0, b:0, g:0, hasW: false, players: [], current: 0, flipped: false, stVisible: false };
+let flipTimer = null;
+
+// --- 随机洗牌算法 (Fisher-Yates) ---
+function shuffle(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+}
+
+function changeTotal(n) { state.total = Math.max(4, Math.min(12, state.total + n)); renderSetup(); }
+
+function renderSetup() {
+    state.hasW = document.getElementById('check-blank').checked;
+    state.g = Math.max(1, Math.floor(state.total / 3));
+    let rem = state.total - state.g;
+    let a = Math.floor(rem / 2), b = rem - a, w = 0;
+    if(state.hasW) { if(a >= b) a--; else b--; w=1; }
+    
+    document.getElementById('ui-total').innerText = state.total;
+    document.getElementById('ui-role-tags').innerHTML = `<span class="role-mini-tag tag-a">A组:${a}</span><span class="role-mini-tag tag-b">B组:${b}</span>${w?`<span class="role-mini-tag tag-w">白板:1</span>`:''}<span class="role-mini-tag tag-g">鬼:${state.g}</span>`;
+    
+    // 关键逻辑：保留已输入的昵称
+    const container = document.getElementById('names-container');
+    const oldInputs = Array.from(container.querySelectorAll('input')).map(i => i.value);
+    container.innerHTML = '';
+    for(let i=1; i<=state.total; i++) {
+        const val = oldInputs[i-1] || `玩家${i}`;
+        container.innerHTML += `<input type="text" class="name-input" id="n-${i}" value="${val}">`;
+    }
+    state.a = a; state.b = b;
+}
+
+function initTopics() {
+    const sel = document.getElementById('select-topic');
+    for(const key in library) {
+        const opt = document.createElement('option');
+        opt.value = key; opt.innerText = key; sel.appendChild(opt);
+    }
+}
+
+function onStart() {
+    const topic = document.getElementById('select-topic').value;
+    const items = library[topic];
+    if(!items) { alert("词库加载错误"); return; }
+    const set = items[Math.floor(Math.random()*items.length)];
+    
+    let rolePool = [];
+    for(let i=0; i<state.a; i++) rolePool.push({role:'A', w:set.left, l:'好人 A 组'});
+    for(let i=0; i<state.b; i++) rolePool.push({role:'B', w:set.right, l:'好人 B 组'});
+    if(state.hasW) rolePool.push({role:'W', w:'???', l:'白板 (好人阵营)'});
+    for(let i=0; i<state.g; i++) rolePool.push({role:'G', w:`${set.clue} (${set.clueLength}个字)`, l:'你是鬼 (看提示)'});
+
+    shuffle(rolePool);
+
+    state.players = rolePool.map((x, i) => ({
+        name: document.getElementById(`n-${i+1}`).value,
+        ...x,
+        out: false
+    }));
+
+    state.current = 0; state.flipped = false;
+    showPage(2); updateCard();
+}
+
+function updateCard() {
+    const p = state.players[state.current];
+    document.getElementById('card-inner').classList.remove('flipped');
+    document.getElementById('front-icon').innerText = "🤫";
+    document.getElementById('p-name').innerText = p.name;
+    document.getElementById('front-tip').innerText = "点击翻牌";
+    document.getElementById('turn-hint').innerText = `请 ${p.name} 接过手机`;
+}
+
+function handleFlip() {
+    if(flipTimer !== null || !state.players[state.current]) return;
+    const inner = document.getElementById('card-inner');
+    const p = state.players[state.current];
+    if(!state.flipped) {
+        document.getElementById('role-label').innerText = p.l;
+        document.getElementById('word-val').innerText = p.w;
+        inner.classList.add('flipped');
+        state.flipped = true;
+    } else {
+        inner.classList.remove('flipped');
+        state.flipped = false;
+        document.getElementById('front-icon').innerText = "✅";
+        document.getElementById('front-tip').innerText = "已隐藏，传给下一位";
+        flipTimer = setTimeout(() => {
+            flipTimer = null;
+            state.current++;
+            if(state.current < state.players.length) updateCard();
+            else { showPage(3); renderVote(); }
+        }, 600);
+    }
+}
+
+function renderVote() {
+    const list = document.getElementById('vote-list');
+    list.innerHTML = '';
+    state.players.forEach((p,i)=>{
+        const div = document.createElement('div');
+        div.className = `vote-item ${p.out?'out':''}`;
+        div.innerText = p.name;
+        div.onclick = () => { if(!p.out && confirm(`投出 ${p.name}?`)) { state.players[i].out=true; renderVote(); }};
+        list.appendChild(div);
+    });
+    updateStatus();
+}
+
+function toggleStatus() {
+    state.stVisible = !state.stVisible;
+    document.getElementById('st-content').style.display = state.stVisible ? 'block' : 'none';
+    document.getElementById('st-title').innerText = state.stVisible ? '📊 实时战况' : '📊 存活统计 (已隐藏)';
+    document.getElementById('st-eye').innerText = state.stVisible ? '👁️' : '👁️‍🗨️';
+}
+
+function updateStatus() {
+    const alive = state.players.filter(p=>!p.out);
+    const g = alive.filter(p=>p.role==='G').length;
+    const goods = alive.filter(p=>p.role!=='G').length;
+    const a = alive.filter(p=>p.role==='A').length;
+    const b = alive.filter(p=>p.role==='B').length;
+    document.getElementById('st-content').innerHTML = `好人总存活：${goods} <br> 鬼阵营存活：${g}`;
+    if(g===0) alert("🎉 好人获胜！所有的鬼已被投出");
+    else if(g >= goods) alert("💀 鬼获胜！人数对鬼有利");
+    else if(a===0 || b===0) alert("💀 鬼获胜！一组好人已全灭");
+}
+
+function returnToLobby() {
+    if(confirm("回到大厅并中止本局？人数、词库分类和昵称会保留，再次开始会重新随机发牌。")) {
+        resetToSetup();
+    }
+}
+
+// --- 软重置功能：保留配置 ---
+function resetToSetup() {
+    // Returning during the hide animation must cancel the queued next player.
+    if(flipTimer !== null) clearTimeout(flipTimer);
+    flipTimer = null;
+    state.current = 0;
+    state.flipped = false;
+    state.players = [];
+    state.stVisible = false;
+    document.getElementById('card-inner').classList.remove('flipped');
+    document.getElementById('word-val').innerText = '';
+    document.getElementById('role-label').innerText = '';
+    document.getElementById('st-content').style.display = 'none';
+    document.getElementById('st-title').innerText = '📊 存活统计 (已隐藏)';
+    document.getElementById('st-eye').innerText = '👁️‍🗨️';
+    showPage(1);
+}
+
+function showPage(n) {
+    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+    document.getElementById('page-'+n).classList.add('active');
+}
+
+initTopics();
+renderSetup();
+</script>
+</body>
+</html>
