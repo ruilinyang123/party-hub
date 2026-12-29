@@ -6,32 +6,32 @@
 
   const STAGE_PRESETS = {
     werewolf: {
-      label: "🐺 狼人杀流程",
+      label: "狼人杀流程",
       steps: [
-        { title: "🌙 天黑请闭眼", hint: "全体玩家闭眼，准备进入夜间行动阶段。" },
-        { title: "🐺 狼人请睁眼", hint: "狼人互相确认身份，商议并选定今晚袭击目标。" },
-        { title: "🔮 预言家请睁眼", hint: "预言家查验一名玩家身份，确认手势后闭眼。" },
-        { title: "🧪 女巫请睁眼", hint: "女巫决定是否使用解药或毒药，操作后闭眼。" },
-        { title: "☀️ 天亮了 · 公布昨夜情况", hint: "公布昨晚平安夜或出局玩家，开始竞选/遗言。" },
-        { title: "🎤 轮流发言讨论", hint: "开启下方大屏发言倒计时，每人限时陈述与盘逻辑。" },
-        { title: "🗳️ 全员放逐投票", hint: "点击右侧发起投票，手机端提交后在大屏统一揭晓！" },
+        { title: "天黑请闭眼", hint: "全体玩家闭眼，准备进入夜间行动阶段。", art: "/assets/cards/werewolf-king.jpg", dawn: false },
+        { title: "狼人请睁眼", hint: "狼人互相确认身份，商议并选定今晚袭击目标。", art: "/assets/cards/werewolf-king.jpg", dawn: false },
+        { title: "预言家请睁眼", hint: "预言家查验一名玩家身份，确认手势后闭眼。", art: "/assets/cards/werewolf-seer.jpg", dawn: false },
+        { title: "女巫请睁眼", hint: "女巫决定是否使用解药或毒药，操作后闭眼。", art: "/assets/cards/werewolf-witch.jpg", dawn: false },
+        { title: "天亮了 · 公布昨夜情况", hint: "公布昨晚平安夜或出局玩家，开始竞选与遗言。", art: "/assets/cards/werewolf-king.jpg", dawn: true },
+        { title: "轮流发言讨论", hint: "开启下方大屏发言倒计时，每人限时陈述与盘逻辑。", art: "/assets/cards/werewolf-seer.jpg", dawn: true },
+        { title: "全员放逐投票", hint: "点击右侧发起投票，手机端提交后在大屏统一揭晓！", art: "/assets/cards/werewolf-witch.jpg", dawn: true },
       ],
     },
     whoisspy: {
-      label: "🕵️ 谁是卧底流程",
+      label: "谁是卧底流程",
       steps: [
-        { title: "📱 各自查看秘密词语", hint: "所有玩家确认自己的词语，切勿让旁人看到屏幕。" },
-        { title: "🗣️ 轮流一句话描述", hint: "按顺序用一句话描述词语，不能直接说出词中字，可配合倒计时。" },
-        { title: "🗳️ 投票选出卧底", hint: "右侧发起投票，大家在手机上投出最可疑的人，大屏揭晓票数！" },
-        { title: "🎉 公布身份 & 记分", hint: "揭晓出局者身份；若游戏结束，可切到「筹码总榜」给胜者加积分。" },
+        { title: "各自翻牌查看秘密词", hint: "确认自己的词语后翻回牌背，切勿让旁人看到。", art: "/assets/cards/undercover.jpg", dawn: false },
+        { title: "轮流一句话描述", hint: "按顺序用一句话描述词语，不能直接说出词中字。", art: "/assets/cards/undercover.jpg", dawn: true },
+        { title: "投票选出卧底", hint: "右侧发起投票，手机投出最可疑的人，大屏揭晓票数！", art: "/assets/cards/undercover.jpg", dawn: true },
+        { title: "公布身份 & 记分", hint: "揭晓出局者身份；若结束可切到「筹码总榜」给胜者加积分。", art: "/assets/cards/undercover.jpg", dawn: true },
       ],
     },
     free: {
-      label: "🀄 麻将 / 自由派对",
+      label: "麻将 / 自由派对",
       steps: [
-        { title: "🎉 欢迎来到跨年派对", hint: "大家可自由切到游戏大厅选游戏，或在手机端随时记筹码。" },
-        { title: "⏱️ 限时挑战 / 互动环节", hint: "使用倒计时和全局投票功能，让大屏帮你控场！" },
-        { title: "🧾 终局筹码清算", hint: "切到「筹码总榜」查看最终盈亏与最少次数转账方案。" },
+        { title: "欢迎来到跨年派对", hint: "大家可自由切到游戏大厅选游戏，或在手机端随时记筹码。", art: "", dawn: true },
+        { title: "限时挑战 / 互动环节", hint: "使用倒计时和全局投票功能，让大屏帮你控场！", art: "", dawn: true },
+        { title: "终局筹码清算", hint: "切到「筹码总榜」查看最终盈亏与最少次数转账方案。", art: "", dawn: true },
       ],
     },
   };
@@ -417,10 +417,15 @@
 
     const leftStage = `
       <div>
-        <div class="stage-banner">
-          <div class="stage-step-tag">${esc(preset.label)} · 第 ${stepIdx + 1}/${preset.steps.length} 步</div>
-          <div class="stage-title">${esc(displayTitle)}</div>
-          <div class="stage-hint">${esc(displayHint)}</div>
+        <div class="stage-banner ${step.dawn ? "is-dawn" : "is-night"}">
+          <div style="display:flex;gap:16px;align-items:center;">
+            ${step.art ? `<img src="${esc(step.art)}" alt="" style="width:76px;height:102px;object-fit:cover;border-radius:10px;border:1px solid var(--card-border-hover);flex-shrink:0;box-shadow:0 8px 20px rgba(0,0,0,0.45);" />` : ""}
+            <div style="min-width:0;flex:1;">
+              <div class="stage-step-tag">${esc(preset.label)} · 第 ${stepIdx + 1}/${preset.steps.length} 步</div>
+              <div class="stage-title serif">${esc(displayTitle)}</div>
+              <div class="stage-hint">${esc(displayHint)}</div>
+            </div>
+          </div>
           ${isHostView ? `
             <div class="rw-row" style="margin-top:16px;">
               <select class="rw-select" id="rw-stage-preset" style="width:auto;min-width:150px;">

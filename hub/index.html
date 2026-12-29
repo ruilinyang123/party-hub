@@ -1,69 +1,53 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="gala" data-role="guest">
+<html lang="zh-CN" data-skin="newyear" data-role="guest">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>跨年派对游戏大厅 · Party Hub</title>
+  <title>PARTY HUB · 跨年桌游大厅</title>
   <link rel="stylesheet" href="./style.css" />
   <link rel="stylesheet" href="./room-widget.css" />
 </head>
 <body>
-  <div class="bg-glow bg-glow-1"></div>
-  <div class="bg-glow bg-glow-2"></div>
-
-  <!-- 统一极简顶栏 -->
+  <!-- 极简顶栏 -->
   <header class="app-header">
     <div class="header-left">
-      <div class="header-logo">🎉 <span id="hub-title">跨年派对</span></div>
-      <div class="header-room-pill" id="header-room-pill" title="点击管理房间与昵称">未入房 · 点此开房/加房</div>
+      <div class="header-logo serif" id="hub-title">PARTY HUB</div>
+      <div class="header-room-pill" id="header-room-pill" title="点击管理房间与昵称">未入房 · 开房/加房</div>
     </div>
 
     <div class="header-right">
-      <div class="countdown-mini host-only" id="countdown-pill">⏳ 跨年倒计时</div>
+      <div class="countdown-mini host-only" id="countdown-pill">2027 倒计时</div>
       <div class="role-switch" id="role-switch" role="group" aria-label="切换视角">
-        <button class="role-btn active" data-role="guest" type="button">👤 游客</button>
-        <button class="role-btn" data-role="host" type="button">📺 大屏</button>
+        <button class="role-btn active" data-role="guest" type="button">游客</button>
+        <button class="role-btn" data-role="host" type="button">大屏</button>
       </div>
-      <button class="icon-btn" id="btn-hub-qr" type="button" title="大厅/房间二维码">📱</button>
-      <button class="icon-btn" id="btn-theme" type="button" title="切换皮肤主题">🎨</button>
+      <button class="skin-btn" id="btn-skin" type="button" title="切换皮肤：新年赤金 / 红蓝对决 / 暗夜桌布">新年赤金</button>
+      <button class="icon-btn" id="btn-hub-qr" type="button" title="大厅/房间二维码">扫码</button>
     </div>
   </header>
 
   <!-- 游客端：有进行中投票时的顶部快捷提醒条 -->
   <div class="live-poll-banner" id="live-poll-banner" hidden></div>
 
-  <!-- 大屏主持人模式：3 大核心 Tab 导航 -->
+  <!-- 大屏主持人模式：3 大核心 Tab -->
   <nav class="host-tabs host-only" id="host-tabs">
-    <button class="host-tab active" data-htab="games" type="button">🎮 游戏大厅</button>
-    <button class="host-tab" data-htab="stage" type="button">🎬 主持公屏（引导/倒计时/投票）</button>
-    <button class="host-tab" data-htab="ledger" type="button">🪙 筹码总榜</button>
+    <button class="host-tab active" data-htab="games" type="button">游戏大厅</button>
+    <button class="host-tab" data-htab="stage" type="button">主持公屏 · 流程 / 倒计时 / 投票</button>
+    <button class="host-tab" data-htab="ledger" type="button">筹码总榜</button>
   </nav>
 
   <!-- 主内容区 -->
   <main class="main-shell">
-    <!-- 视图 A：游戏大厅 -->
+    <!-- 视图 A：零长滑 4 大分类平铺游戏大厅 -->
     <section class="view-pane active" id="pane-games">
-      <div class="toolbar">
-        <div class="filter-tabs" id="filter-tabs" role="tablist">
-          <button class="tab active" data-cat="all" type="button">全部</button>
-          <button class="tab" data-cat="bigscreen" type="button">📺 大屏手柄</button>
-          <button class="tab" data-cat="p6_8" type="button">🔥 6~8人</button>
-          <button class="tab" data-cat="p3_5" type="button">🎲 3~5人</button>
-          <button class="tab" data-cat="deduction" type="button">🕵️ 推理</button>
-          <button class="tab" data-cat="p1_2" type="button">⚡ 1~2人</button>
-        </div>
+      <div class="cat-grid" id="cat-grid"></div>
 
-        <div class="search-box">
-          <input id="search-input" type="search" placeholder="搜游戏（卧底、拔河、冰球...）" autocomplete="off" />
-        </div>
+      <div class="shelf-head">
+        <h2 class="serif" id="shelf-title">王牌主打</h2>
+        <span class="shelf-tip">轻点卡片 3D 翻牌查看与开玩</span>
       </div>
 
-      <div class="stats-bar">
-        <span id="game-count">共 0 款游戏</span>
-        <span class="tip-text host-only">💡 提示：在 <code>hub/games.json</code> 修改 <code>enabled</code> 可一键筛选</span>
-      </div>
-
-      <div class="game-grid" id="game-grid"></div>
+      <div class="card-shelf" id="game-grid"></div>
     </section>
 
     <!-- 视图 B：大屏主持公屏 / 游客互动投票页 -->
@@ -85,21 +69,21 @@
   <!-- 游客模式（手机端）：底部固定 4 Tab 导航栏 -->
   <nav class="guest-bottom-nav guest-only" id="guest-nav">
     <button class="gnav-btn active" data-gtab="games" type="button">
-      <span class="gnav-ico">🎮</span>
+      <span class="gnav-ico">牌桌</span>
       <span>游戏</span>
     </button>
     <button class="gnav-btn" data-gtab="ledger" type="button">
-      <span class="gnav-ico">🪙</span>
-      <span>筹码</span>
+      <span class="gnav-ico">筹码</span>
+      <span>记账</span>
     </button>
     <button class="gnav-btn" data-gtab="stage" type="button">
-      <span class="gnav-ico">🗳️</span>
+      <span class="gnav-ico">投票</span>
       <span>互动</span>
       <span class="gnav-dot" id="gnav-poll-dot" hidden></span>
     </button>
     <button class="gnav-btn" data-gtab="room" type="button">
-      <span class="gnav-ico">🏠</span>
-      <span>房间</span>
+      <span class="gnav-ico">房间</span>
+      <span>我的</span>
     </button>
   </nav>
 
@@ -107,9 +91,8 @@
   <div class="modal-backdrop" id="qr-modal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true">
       <button class="modal-close" id="qr-close" type="button" aria-label="关闭">✕</button>
-      <div class="modal-icon" id="qr-icon">📱</div>
-      <h2 id="qr-title">手机扫码加入</h2>
-      <p class="modal-desc" id="qr-desc">微信或手机相机扫码即可直接进入，无需下载 App</p>
+      <h2 class="serif" id="qr-title">手机扫码加入</h2>
+      <p class="modal-desc" id="qr-desc">微信或手机相机扫码即可直接进入，无需下载</p>
       <div class="qr-box" id="qr-container"></div>
       <div class="qr-url-row">
         <code id="qr-url-text"></code>

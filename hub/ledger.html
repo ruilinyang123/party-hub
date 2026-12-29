@@ -1,28 +1,25 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="gala" data-role="guest">
+<html lang="zh-CN" data-skin="newyear" data-role="guest">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>全局筹码与积分记账台 · Party Hub</title>
+  <title>全局筹码与积分记账台 · PARTY HUB</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/room-widget.css" />
 </head>
 <body>
-  <div class="bg-glow bg-glow-1"></div>
-  <div class="bg-glow bg-glow-2"></div>
-
   <header class="app-header">
     <div class="header-left">
-      <a class="header-logo" href="/" style="text-decoration:none;">🪙 <span>筹码记账台</span></a>
-      <div class="header-room-pill" id="header-room-pill">未入房 · 点此开房/加房</div>
+      <a class="header-logo serif" href="/" style="text-decoration:none;">筹码记账台</a>
+      <div class="header-room-pill" id="header-room-pill">未入房 · 开房/加房</div>
     </div>
     <div class="header-right">
       <div class="role-switch" id="role-switch">
-        <button class="role-btn active" data-role="guest" type="button">👤 手机记账</button>
-        <button class="role-btn" data-role="host" type="button">📺 大屏展示</button>
+        <button class="role-btn active" data-role="guest" type="button">手机记账</button>
+        <button class="role-btn" data-role="host" type="button">大屏展示</button>
       </div>
-      <a class="icon-btn" href="/" title="返回游戏大厅" style="text-decoration:none;">🎮</a>
-      <button class="icon-btn" id="btn-theme" type="button" title="切换皮肤">🎨</button>
+      <button class="skin-btn" id="btn-skin" type="button">新年赤金</button>
+      <a class="icon-btn" href="/" style="text-decoration:none;display:inline-flex;align-items:center;">大厅</a>
     </div>
   </header>
 
@@ -35,12 +32,23 @@
   <script src="/room-widget.js"></script>
   <script>
     (function () {
-      const saved = localStorage.getItem("party-hub-theme") || "gala";
-      document.documentElement.setAttribute("data-theme", saved);
-      document.getElementById("btn-theme").onclick = () => {
-        const next = document.documentElement.getAttribute("data-theme") === "gala" ? "neon" : "gala";
-        document.documentElement.setAttribute("data-theme", next);
-        localStorage.setItem("party-hub-theme", next);
+      const SKINS = [
+        { id: "newyear", label: "新年赤金" },
+        { id: "combat", label: "红蓝对决" },
+        { id: "slate", label: "暗夜桌布" },
+      ];
+      const btn = document.getElementById("btn-skin");
+      function apply(id) {
+        const s = SKINS.find((x) => x.id === id) || SKINS[0];
+        document.documentElement.setAttribute("data-skin", s.id);
+        btn.textContent = s.label;
+      }
+      apply(localStorage.getItem("party-hub-skin-v1") || "newyear");
+      btn.onclick = () => {
+        const cur = document.documentElement.getAttribute("data-skin") || "newyear";
+        const next = SKINS[(SKINS.findIndex((x) => x.id === cur) + 1) % SKINS.length];
+        localStorage.setItem("party-hub-skin-v1", next.id);
+        apply(next.id);
       };
       window.PartyRoomWidget.init({ mode: "ledger" });
     })();

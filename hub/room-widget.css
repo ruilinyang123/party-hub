@@ -216,11 +216,15 @@ html[data-role="host"] .rw-score-sub { font-size: 13px; }
 
 /* 主持公屏：阶段指引 + 大号倒计时 + 全局投票 */
 .stage-banner {
-  padding: 22px 20px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(246, 196, 102, 0.16), rgba(255, 92, 108, 0.14));
+  padding: 20px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 30% 0%, rgba(44, 62, 95, 0.34), var(--card-bg) 72%);
   border: 1px solid var(--card-border-hover);
   margin-bottom: 14px;
+  transition: background 0.5s ease;
+}
+.stage-banner.is-dawn {
+  background: radial-gradient(circle at 30% 0%, rgba(212, 152, 86, 0.28), var(--card-bg) 72%);
 }
 .stage-step-tag {
   display: inline-block;
