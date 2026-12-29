@@ -114,9 +114,8 @@ html[data-skin="combat"] .combat-decor { display: block; }
   50% { transform: rotate(4deg); }
 }
 @media (max-width: 780px) {
-  .ny-lantern { top: 48px; transform: scale(0.75); }
-  .ny-lantern-l { left: 4px; }
-  .ny-lantern-r { right: 4px; }
+  /* 手机端隐藏两侧灯笼装饰，彻底杜绝遮挡文字与卡片 */
+  .ny-lantern { display: none !important; }
 }
 
 /* 红蓝对决皮肤专属高对比斜切光带 */
@@ -156,8 +155,11 @@ body {
   background-image: var(--bg-pattern);
   color: var(--text);
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
-  line-height: 1.45;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -170,7 +172,7 @@ html[data-role="guest"] body {
   letter-spacing: 0.04em;
 }
 
-/* 极简顶栏 */
+/* 极简顶栏（适配 iOS 刘海/灵动岛安全区） */
 .app-header {
   position: sticky;
   top: 0;
@@ -179,9 +181,10 @@ html[data-role="guest"] body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 18px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 18px 10px;
   background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--card-border);
 }
 
@@ -301,8 +304,19 @@ html[data-skin="combat"] .host-tab.active {
   padding: 16px 18px 28px;
 }
 .view-pane { display: none; }
-.view-pane.active { display: block; animation: fadeIn 0.22s var(--ease-card); }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.view-pane.active { display: block; animation: fadeSlideIn 0.3s var(--ease-card); }
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.modal-card {
+  animation: modalPop 0.28s var(--ease-card);
+}
+@keyframes modalPop {
+  from { opacity: 0; transform: scale(0.94) translateY(10px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
 
 /* 通用按钮 */
 .btn {
@@ -412,9 +426,10 @@ html[data-skin="combat"] .cat-tile.active {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 0.65s var(--ease-card);
+  -webkit-transform-style: preserve-3d;
+  transition: transform 0.62s var(--ease-card), box-shadow 0.3s ease;
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow), 0 4px 0 -1px rgba(212, 184, 134, 0.16), 0 8px 0 -3px rgba(0, 0, 0, 0.35);
 }
 .flip-scene:hover .flip-card:not(.is-flipped) {
   transform: translateY(-5px) rotateX(3deg) rotateY(-4deg);

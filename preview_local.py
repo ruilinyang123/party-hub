@@ -7,6 +7,7 @@ import secrets
 import socketserver
 import time
 import urllib.parse
+import preview_games_engine as pge
 
 PORT = 8091
 BASE = pathlib.Path(__file__).resolve().parent
@@ -18,7 +19,31 @@ DEFAULT_NICKNAMES = [
 ]
 AVATAR_COLORS = ["#f6c466", "#ff6b6b", "#38e8ff", "#a78bfa", "#4ade80", "#fb923c", "#f472b6", "#60a5fa"]
 
+STORE_FILE = BASE / "data" / "preview_store.json"
 STORE = {"rooms": {}}
+
+
+def _load_store():
+    if STORE_FILE.exists():
+        try:
+            d = json.loads(STORE_FILE.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and isinstance(d.get("rooms"), dict):
+                STORE["rooms"] = d["rooms"]
+        except Exception:
+            pass
+
+
+def _save_store():
+    try:
+        STORE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = STORE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(STORE, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(STORE_FILE)
+    except Exception:
+        pass
+
+
+_load_store()
 
 
 def _rid(prefix: str) -> str:
@@ -190,11 +215,151 @@ def _find_by_token(room, token):
     return None
 
 
+def _bot_step(room):
+    """在本地预览模式下，自动替房间内所有机器人完成当前阶段的合法随机决策。"""
+    g = room.get("activeGame")
+    if not g:
+        return
+    bots = [p for p in room["players"].values() if p.get("isBot")]
+    if not bots:
+        return
+
+    # 最多连推 8 步，防止机器人互相推进时死循环
+    for _ in range(8):
+        g = room.get("activeGame")
+        if not g or g.get("phase") == "ended":
+            break
+        progressed = False
+        gt = g["type"]
+
+        if gt == "werewolf":
+            ph = g["phase"]
+            if ph == "deal":
+                for b in bots:
+                    if b["id"] not in g["readyIds"]:
+                        pge.handle_action(room, b, {"action": "ready"})
+                        progressed = True
+            elif ph == "night_wolf":
+                alive_wolves = [pid for pid in g["aliveIds"] if g["roles"].get(pid) == "wolf"]
+                human_wolves = [pid for pid in alive_wolves if not room["players"][pid].get("isBot")]
+                if alive_wolves and not human_wolves:
+                    bot = room["players"][alive_wolves[0]]
+                    targets = [pid for pid in g["aliveIds"] if g["roles"].get(pid) != "wolf"] or g["aliveIds"]
+                    pge.handle_action(room, bot, {"action": "wolf_kill", "targetId": random.choice(targets), "confirm": True})
+                    progressed = True
+            elif ph == "night_guard":
+                guards = [pid for pid in g["aliveIds"] if g["roles"].get(pid) == "guard"]
+                if guards and room["players"][guards[0]].get("isBot"):
+                    bot = room["players"][guards[0]]
+                    cands = [pid for pid in g["aliveIds"] if pid != g["lastGuardTarget"]]
+                    pge.handle_action(room, bot, {"action": "guard_protect", "targetId": random.choice(cands) if cands else None})
+                    progressed = True
+            elif ph == "night_seer":
+                seers = [pid for pid in g["aliveIds"] if g["roles"].get(pid) == "seer"]
+                if seers and room["players"][seers[0]].get("isBot"):
+                    bot = room["players"][seers[0]]
+                    cands = [pid for pid in g["aliveIds"] if pid != bot["id"]]
+                    if cands:
+                        pge.handle_action(room, bot, {"action": "seer_check", "targetId": random.choice(cands)})
+                    pge.handle_action(room, bot, {"action": "seer_done"})
+                    progressed = True
+            elif ph == "night_witch":
+                witches = [pid for pid in g["aliveIds"] if g["roles"].get(pid) == "witch"]
+                if witches and room["players"][witches[0]].get("isBot"):
+                    bot = room["players"][witches[0]]
+                    mode = "heal" if (not g["witchHealUsed"] and g["nightActions"]["wolfTarget"] and random.random() < 0.5) else "skip"
+                    if mode == "heal" and g["nightActions"]["wolfTarget"] == bot["id"] and g["day"] > 1:
+                        mode = "skip"
+                    pge.handle_action(room, bot, {"action": "witch_act", "mode": mode})
+                    progressed = True
+            elif ph == "day_vote":
+                for b in bots:
+                    if b["id"] in g["aliveIds"] and b["id"] not in g["dayVotes"]:
+                        cands = [pid for pid in g["aliveIds"] if pid != b["id"]]
+                        if cands:
+                            pge.handle_action(room, b, {"action": "vote", "targetId": random.choice(cands)})
+                            progressed = True
+            elif ph == "hunter_shoot":
+                hid = g.get("pendingHunterId")
+                if hid and room["players"].get(hid, {}).get("isBot"):
+                    bot = room["players"][hid]
+                    cands = [pid for pid in g["aliveIds"] if pid != hid]
+                    pge.handle_action(room, bot, {"action": "hunter_shoot", "targetId": random.choice(cands) if cands else "skip"})
+                    progressed = True
+
+        elif gt == "undercover":
+            ph = g["phase"]
+            if ph == "deal":
+                for b in bots:
+                    if b["id"] not in g["readyIds"]:
+                        pge.handle_action(room, b, {"action": "ready"})
+                        progressed = True
+            elif ph == "vote":
+                for b in bots:
+                    if b["id"] in g["aliveIds"] and b["id"] not in g["votes"]:
+                        cands = [pid for pid in g["aliveIds"] if pid != b["id"]]
+                        if cands:
+                            pge.handle_action(room, b, {"action": "vote", "targetId": random.choice(cands)})
+                            progressed = True
+
+        elif gt == "avalon":
+            ph = g["phase"]
+            if ph == "deal":
+                for b in bots:
+                    if b["id"] not in g["readyIds"]:
+                        pge.handle_action(room, b, {"action": "ready"})
+                        progressed = True
+            elif ph == "propose":
+                lid = g["playerOrder"][g["leaderIdx"]]
+                if room["players"].get(lid, {}).get("isBot"):
+                    bot = room["players"][lid]
+                    need = g["questSizes"][g["questIdx"]]
+                    team = random.sample(g["playerOrder"], min(need, len(g["playerOrder"])))
+                    pge.handle_action(room, bot, {"action": "propose", "teamIds": team})
+                    progressed = True
+            elif ph == "vote_team":
+                for b in bots:
+                    if b["id"] in g["playerOrder"] and b["id"] not in g["teamVotes"]:
+                        # 80% 同意，方便单人快速跑通 happy path
+                        choice = "approve" if random.random() < 0.8 else "reject"
+                        pge.handle_action(room, b, {"action": "vote_team", "choice": choice})
+                        progressed = True
+            elif ph == "quest":
+                for b in bots:
+                    if b["id"] in g["proposedTeam"] and b["id"] not in g["questCards"]:
+                        is_evil = g["roles"].get(b["id"]) in pge.AVALON_EVIL
+                        card = "fail" if (is_evil and random.random() < 0.45) else "success"
+                        pge.handle_action(room, b, {"action": "quest_card", "card": card})
+                        progressed = True
+            elif ph == "assassinate":
+                ass = next((pid for pid, r in g["roles"].items() if r == "assassin"), None)
+                if ass and room["players"].get(ass, {}).get("isBot"):
+                    bot = room["players"][ass]
+                    cands = [pid for pid in g["playerOrder"] if g["roles"].get(pid) not in pge.AVALON_EVIL] or g["playerOrder"]
+                    pge.handle_action(room, bot, {"action": "assassinate", "targetId": random.choice(cands)})
+                    progressed = True
+
+        elif gt == "holdem":
+            if g["phase"] != "showdown":
+                cid = g["order"][g["turnIdx"]]
+                if room["players"].get(cid, {}).get("isBot"):
+                    bot = room["players"][cid]
+                    r = random.random()
+                    act = "call" if r < 0.72 else ("raise" if r < 0.88 else "fold")
+                    pge.handle_action(room, bot, {"action": act})
+                    progressed = True
+
+        if not progressed:
+            break
+
+
 class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # 保持控制台干净
 
     def _send_json(self, status: int, obj: dict):
+        if self.command in ("POST", "PATCH"):
+            _save_store()
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -226,10 +391,21 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
         if clean == "/hub-api/health":
             return self._send_json(200, {"ok": True, "mode": "local-preview"})
         if clean.startswith("/hub-api/api/rooms/"):
-            code = clean[len("/hub-api/api/rooms/"):].strip("/")
+            rest = clean[len("/hub-api/api/rooms/"):].strip("/")
+            parts = rest.split("/")
+            code = parts[0]
             room = STORE["rooms"].get(code)
             if not room:
                 return self._send_json(404, {"error": "房间不存在"})
+            if len(parts) == 2 and parts[1] == "game":
+                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                is_screen = (qs.get("view") or [""])[0] == "screen"
+                tok = self.headers.get("X-Player-Token") or (qs.get("token") or [None])[0]
+                actor = _find_by_token(room, tok)
+                return self._send_json(200, {
+                    "game": pge.serialize_game(room, actor["id"] if actor else None, is_screen),
+                    "room": _serialize_room(room),
+                })
             return self._send_json(200, {"room": _serialize_room(room)})
         if clean == "/ledger":
             self.send_response(301)
@@ -418,6 +594,49 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                 poll["votes"][actor["id"]] = opt_id
                 return self._send_json(200, {"room": _serialize_room(room)})
 
+            if action == "game" and len(parts) == 6 and parts[5] == "start":
+                try:
+                    pge.start_game(room, body.get("gameType"), body.get("options") or {})
+                    _bot_step(room)
+                    return self._send_json(201, {"game": pge.serialize_game(room, actor["id"], False)})
+                except ValueError as exc:
+                    return self._send_json(400, {"error": str(exc)})
+
+            if action == "game" and len(parts) == 6 and parts[5] == "action":
+                try:
+                    pge.handle_action(room, actor, body)
+                    _bot_step(room)
+                    return self._send_json(200, {"game": pge.serialize_game(room, actor["id"], False)})
+                except ValueError as exc:
+                    return self._send_json(400, {"error": str(exc)})
+
+            if action == "bots" and len(parts) == 6 and parts[5] == "fill":
+                target_count = max(2, min(10, int(body.get("count") or 6)))
+                real_ps = [p for p in room["players"].values() if not p.get("isVirtual")]
+                bot_names = ["机器人·老张", "机器人·小李", "机器人·可可", "机器人·大伟", "机器人·思思", "机器人·阿杰", "机器人·甜甜", "机器人·老王"]
+                while len(real_ps) < target_count:
+                    idx = len(real_ps)
+                    prof = _pick_profile(idx)
+                    pid = _rid("bot")
+                    p = {
+                        "id": pid,
+                        "name": bot_names[(idx - 1) % len(bot_names)],
+                        "avatar": prof["avatar"],
+                        "color": prof["color"],
+                        "token": secrets.token_hex(16),
+                        "isVirtual": False,
+                        "isBot": True,
+                        "seat": _next_seat(room),
+                        "joinedAt": int(time.time() * 1000),
+                    }
+                    room["players"][pid] = p
+                    real_ps.append(p)
+                return self._send_json(200, {"room": _serialize_room(room)})
+
+            if action == "bots" and len(parts) == 6 and parts[5] == "step":
+                _bot_step(room)
+                return self._send_json(200, {"game": pge.serialize_game(room, actor["id"], False)})
+
         self._send_json(404, {"error": "Not Found"})
 
     def do_PATCH(self):
@@ -445,6 +664,21 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                     return self._send_json(403, {"error": "只有房主可以修改设置"})
                 if "hostOnlyRecord" in body:
                     room["hostOnlyRecord"] = bool(body["hostOnlyRecord"])
+                return self._send_json(200, {"room": _serialize_room(room)})
+
+            if action == "seat":
+                real_ps = [p for p in room["players"].values() if not p.get("isVirtual")]
+                if body.get("shuffle"):
+                    nums = list(range(1, len(real_ps) + 1))
+                    random.shuffle(nums)
+                    for i, p in enumerate(real_ps):
+                        p["seat"] = nums[i]
+                else:
+                    target = max(1, min(20, int(body.get("seat") or 1)))
+                    occ = next((p for p in real_ps if p.get("seat") == target and p["id"] != actor["id"]), None)
+                    if occ:
+                        occ["seat"] = actor.get("seat") or _next_seat(room)
+                    actor["seat"] = target
                 return self._send_json(200, {"room": _serialize_room(room)})
 
             if action == "stage":

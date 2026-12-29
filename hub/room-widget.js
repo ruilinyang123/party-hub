@@ -49,6 +49,9 @@
     txMode: "transfer",
     selectedPayers: new Set(),
     selectedTargets: new Set(),
+    draftAmount: "",
+    draftNote: "",
+    draftToId: "",
     rate: 1,
     authModalOpen: false,
     authTab: "create",
@@ -277,6 +280,8 @@
       body: JSON.stringify(payload),
     });
     state.room = data.room;
+    state.draftAmount = "";
+    state.draftNote = "";
     syncMeFromRoom();
     state.hostRecordModal = false;
     renderAll();
@@ -613,7 +618,7 @@
         <div class="rw-field">
           <label>赢家 / 收款方</label>
           <select class="rw-select" id="rw-to-player">
-            ${players.map((p) => `<option value="${esc(p.id)}" ${p.id === state.me.id ? "selected" : ""}>${esc(p.avatar)} ${esc(p.name)}</option>`).join("")}
+            ${players.map((p) => `<option value="${esc(p.id)}" ${p.id === (state.draftToId || state.me.id) ? "selected" : ""}>${esc(p.avatar)} ${esc(p.name)}</option>`).join("")}
           </select>
         </div>
         <div class="rw-field">
@@ -628,13 +633,13 @@
         </div>
         <div class="rw-field">
           <label>每人支付筹码</label>
-          <input class="rw-input" id="rw-amount" type="number" step="1" min="0.01" placeholder="输入筹码数（如 20）" />
+          <input class="rw-input" id="rw-amount" type="number" step="1" min="0.01" value="${esc(state.draftAmount)}" placeholder="输入筹码数（如 20）" />
           <div class="rw-quick-amounts">
             ${[1, 5, 10, 20, 50, 100].map((v) => `<button class="rw-chip-btn rw-qamt" data-v="${v}" type="button">+${v}</button>`).join("")}
           </div>
         </div>
         <div class="rw-field">
-          <input class="rw-input" id="rw-note" maxlength="40" placeholder="备注（可选：第3局自摸、点炮...）" />
+          <input class="rw-input" id="rw-note" maxlength="40" value="${esc(state.draftNote)}" placeholder="备注（可选：第3局自摸、点炮...）" />
         </div>
         <button class="btn btn-gold" id="rw-submit-tx" style="width:100%;" type="button">✅ 确认记账</button>
       ` : `
@@ -646,13 +651,13 @@
         </div>
         <div class="rw-field">
           <label>分值（正数加分，负数扣分）</label>
-          <input class="rw-input" id="rw-amount" type="number" step="1" placeholder="如：10 或 -5" />
+          <input class="rw-input" id="rw-amount" type="number" step="1" value="${esc(state.draftAmount)}" placeholder="如：10 或 -5" />
           <div class="rw-quick-amounts">
             ${[5, 10, 20, 50, -5, -10].map((v) => `<button class="rw-chip-btn rw-qamt" data-v="${v}" type="button">${v > 0 ? "+" + v : v}</button>`).join("")}
           </div>
         </div>
         <div class="rw-field">
-          <input class="rw-input" id="rw-note" maxlength="40" placeholder="备注（可选：狼人杀存活奖励、拔河冠军...）" />
+          <input class="rw-input" id="rw-note" maxlength="40" value="${esc(state.draftNote)}" placeholder="备注（可选：狼人杀存活奖励、拔河冠军...）" />
         </div>
         <button class="btn btn-gold" id="rw-submit-tx" style="width:100%;" type="button">✅ 确认记分</button>
       `}
@@ -825,8 +830,19 @@
         el.classList.toggle("selected");
       };
     });
+    const selTo = container.querySelector("#rw-to-player");
+    if (selTo) selTo.onchange = () => { state.draftToId = selTo.value; };
+    const amtInp = container.querySelector("#rw-amount");
+    if (amtInp) amtInp.oninput = () => { state.draftAmount = amtInp.value; };
+    const noteInp = container.querySelector("#rw-note");
+    if (noteInp) noteInp.oninput = () => { state.draftNote = noteInp.value; };
+
     container.querySelectorAll(".rw-qamt").forEach((b) => {
-      b.onclick = () => { const inp = container.querySelector("#rw-amount"); if (inp) inp.value = b.dataset.v; };
+      b.onclick = () => {
+        state.draftAmount = b.dataset.v;
+        const inp = container.querySelector("#rw-amount");
+        if (inp) inp.value = b.dataset.v;
+      };
     });
 
     const submitBtn = container.querySelector("#rw-submit-tx");

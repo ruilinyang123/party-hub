@@ -4,56 +4,178 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>联机桌游室 · PARTY HUB</title>
-  <link rel="stylesheet" href="/style.css?v=110" />
-  <link rel="stylesheet" href="/room-widget.css?v=110" />
+  <link rel="stylesheet" href="/style.css?v=125" />
+  <link rel="stylesheet" href="/room-widget.css?v=125" />
   <style>
-    .play-wrap { max-width: 1080px; margin: 0 auto; padding: 14px 16px 40px; position: relative; z-index: 2; }
-    .play-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 14px; background: var(--card-bg); border: 1px solid var(--card-border-hover); margin-bottom: 14px; }
-    .play-kicker { font-size: 11px; color: var(--accent); letter-spacing: 0.14em; font-weight: 800; }
-    .play-title { font-size: 22px; font-weight: 900; margin-top: 2px; }
-    .play-desc { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+    .play-wrap { max-width: 1120px; margin: 0 auto; padding: 14px 16px calc(44px + env(safe-area-inset-bottom, 0px)); position: relative; z-index: 2; }
 
-    .seat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
-    .seat-btn { position: relative; padding: 14px 12px; border-radius: 13px; min-height: 82px; border: 1.5px solid var(--card-border); background: var(--card-bg-2); color: var(--text); text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; transition: all 0.16s; }
+    /* Pad 大屏专属高对比巨幅引导与入房体验 */
+    html[data-role="host"] .stage-hero { padding: 24px 26px; border-width: 2px; }
+    html[data-role="host"] .stage-hero-art { width: 108px; height: 144px; }
+    html[data-role="host"] .play-title { font-size: clamp(28px, 3.8vw, 40px); color: #ffffff; }
+    html[data-role="host"] .play-desc { font-size: 17px; color: #f0e6d8; }
+    html[data-role="host"] .seat-btn { padding: 18px 16px; min-height: 98px; }
+    html[data-role="host"] .seat-name { font-size: 20px; }
+    html[data-role="host"] .seat-no { font-size: 14px; }
+
+    .pad-big-join {
+      max-width: 680px; margin: 36px auto; padding: 36px 28px;
+      border-radius: 24px; text-align: center;
+      background: var(--card-bg); border: 2px solid var(--accent);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .pad-code-input {
+      width: 100%; max-width: 360px; margin: 18px auto 22px; display: block;
+      padding: 18px 16px; border-radius: 16px; text-align: center;
+      font-size: 44px; font-weight: 900; letter-spacing: 0.28em;
+      background: rgba(0, 0, 0, 0.42); color: var(--accent);
+      border: 2px solid var(--card-border-hover); outline: none;
+    }
+    .pad-code-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(229, 192, 123, 0.25); }
+
+    /* 德州扑克高质感牌桌与扑克牌 */
+    .poker-table {
+      padding: 22px 16px; border-radius: 24px; margin-bottom: 14px;
+      background: radial-gradient(circle at 50% 45%, #12402b 0%, #0a2419 72%, #071911 100%);
+      border: 3px solid rgba(229, 192, 123, 0.55);
+      box-shadow: inset 0 0 40px rgba(0,0,0,0.6), var(--shadow);
+      text-align: center;
+    }
+    .pot-pill {
+      display: inline-block; padding: 6px 18px; border-radius: 999px;
+      background: rgba(0,0,0,0.45); border: 1.5px solid var(--accent);
+      color: var(--accent); font-size: 20px; font-weight: 900; margin-bottom: 14px;
+    }
+    .poker-cards-row {
+      display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; min-height: 98px; align-items: center;
+    }
+    .p-card {
+      width: 64px; height: 92px; border-radius: 10px;
+      background: #fbf8f1; color: #18181b;
+      border: 1.5px solid #d4c8b4;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.45);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 24px; animation: fadeSlideIn 0.35s ease;
+    }
+    .p-card.red { color: #dc2626; }
+    .p-card.back {
+      background: repeating-linear-gradient(45deg, #2a1216 0 4px, #1a0b0e 4px 8px);
+      border: 1.5px solid var(--accent); color: var(--accent); font-size: 16px;
+    }
+    html[data-role="host"] .p-card { width: 82px; height: 118px; font-size: 32px; }
+
+    /* 阿瓦隆新手图鉴卡片 */
+    .guide-role-row {
+      display: flex; gap: 12px; align-items: center; text-align: left;
+      padding: 10px; border-radius: 12px; background: var(--card-bg-2);
+      border: 1px solid var(--card-border); margin-bottom: 8px;
+    }
+    .guide-role-row img { width: 48px; height: 64px; object-fit: cover; border-radius: 7px; flex-shrink: 0; }
+
+    /* Demo 级剧场 Hero 横幅 */
+    .stage-hero {
+      display: flex; align-items: center; gap: 18px;
+      padding: 18px; border-radius: 18px;
+      background: radial-gradient(circle at 25% 0%, rgba(44, 62, 95, 0.42), var(--card-bg) 72%);
+      border: 1.5px solid var(--card-border-hover);
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+      transition: background 0.45s ease;
+    }
+    .stage-hero.is-wolf { background: radial-gradient(circle at 25% 0%, rgba(200, 35, 44, 0.42), var(--card-bg) 72%); }
+    .stage-hero.is-day  { background: radial-gradient(circle at 25% 0%, rgba(224, 170, 96, 0.34), var(--card-bg) 72%); }
+    .stage-hero-art {
+      width: 84px; height: 112px; object-fit: cover;
+      border-radius: 10px; border: 1.5px solid var(--accent); flex-shrink: 0;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.5);
+    }
+    .stage-hero-main { flex: 1; min-width: 0; }
+    .play-kicker { font-size: 11px; color: var(--accent); letter-spacing: 0.14em; font-weight: 800; }
+    .play-title { font-size: clamp(20px, 3vw, 27px); font-weight: 900; margin: 4px 0; }
+    .play-desc { font-size: 13.5px; color: var(--text-muted); }
+
+    /* 手机端极简指令条 */
+    .action-banner {
+      padding: 13px 15px; border-radius: 12px; margin-bottom: 14px;
+      background: rgba(255,255,255,0.03); border-left: 3.5px solid var(--accent);
+    }
+    .action-banner.wolf  { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+    .action-banner.seer  { border-left-color: #3b82f6; background: rgba(59, 130, 246, 0.12); }
+    .action-banner.witch { border-left-color: #a855f7; background: rgba(168, 85, 247, 0.12); }
+    .action-banner.guard { border-left-color: #22c55e; background: rgba(34, 197, 94, 0.12); }
+
+    /* 2x3 大按钮座位网格 */
+    .seat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 11px; margin: 12px 0 14px; }
+    .seat-btn {
+      position: relative; padding: 14px 12px; border-radius: 14px; min-height: 82px;
+      border: 1.5px solid var(--card-border); background: var(--card-bg-2); color: var(--text);
+      text-align: left; cursor: pointer;
+      display: flex; flex-direction: column; justify-content: space-between; transition: all 0.16s;
+    }
     .seat-btn:active { transform: scale(0.97); }
-    .seat-btn.sel { border-color: var(--accent); background: var(--pill-bg); box-shadow: 0 0 0 1px var(--accent); }
-    .seat-btn.sel-red { border-color: #ef4444; background: rgba(239, 68, 68, 0.2); box-shadow: 0 0 0 1px #ef4444; }
+    .seat-btn.sel      { border-color: var(--accent); background: var(--pill-bg); box-shadow: 0 0 0 1px var(--accent); }
+    .seat-btn.sel-red  { border-color: #ef4444; background: rgba(239, 68, 68, 0.22); box-shadow: 0 0 0 1px #ef4444; }
     .seat-btn.sel-blue { border-color: #3b82f6; background: rgba(59, 130, 246, 0.22); box-shadow: 0 0 0 1px #3b82f6; }
-    .seat-btn.dead { opacity: 0.42; filter: grayscale(0.8); pointer-events: none; }
+    .seat-btn.sel-green{ border-color: #22c55e; background: rgba(34, 197, 94, 0.2); box-shadow: 0 0 0 1px #22c55e; }
+    .seat-btn.dead     { opacity: 0.44; filter: grayscale(0.8); pointer-events: none; }
     .seat-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .seat-no { font-size: 12px; font-weight: 800; color: var(--accent); }
-    .seat-name { font-size: 16px; font-weight: 800; }
+    .seat-no  { font-size: 12px; font-weight: 800; color: var(--accent); }
+    .seat-name{ font-size: 16px; font-weight: 800; }
+
+    .out-stamp {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%) rotate(-12deg);
+      border: 2.5px solid #ef4444; color: #ef4444; font-size: 13px; font-weight: 900;
+      letter-spacing: 0.14em; padding: 1px 7px; border-radius: 4px; background: rgba(16, 10, 11, 0.88);
+    }
+
     .tag-pill { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.08); color: var(--text-muted); }
     .tag-good { background: rgba(34,197,94,0.22); color: #4ade80; }
     .tag-evil { background: rgba(239,68,68,0.26); color: #ff7b89; }
     .tag-sus  { background: rgba(245,158,11,0.24); color: #fbbf24; }
     .tag-blue { background: rgba(59,130,246,0.25); color: #60a5fa; }
 
-    .big-cta { width: 100%; padding: 15px; border-radius: 12px; border: none; font-size: 16px; font-weight: 900; cursor: pointer; }
+    .big-cta { width: 100%; padding: 15px; border-radius: 13px; border: none; font-size: 16px; font-weight: 900; cursor: pointer; transition: transform 0.14s; }
+    .big-cta:active { transform: scale(0.98); }
     .big-cta:disabled { opacity: 0.4; cursor: not-allowed; }
     .cta-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
     /* 3D 翻牌底牌 */
-    .secret-wrap { width: 256px; height: 340px; perspective: 1200px; margin: 10px auto 16px; cursor: pointer; }
+    .secret-wrap { width: 260px; height: 350px; perspective: 1200px; margin: 10px auto 16px; cursor: pointer; }
     .secret-inner { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.65s cubic-bezier(0.22,1,0.36,1); border-radius: 18px; box-shadow: var(--shadow); }
     .secret-inner.flipped { transform: rotateY(180deg); }
     .secret-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 18px; border: 1.5px solid var(--card-border-hover); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; overflow: hidden; }
-    .secret-front { background: linear-gradient(180deg, rgba(16,12,14,0.25), rgba(16,12,14,0.92) 84%), var(--card-art, none) center/cover, var(--card-bg-2); justify-content: flex-end; padding-bottom: 24px; }
+    .secret-front { background: linear-gradient(180deg, rgba(16,12,14,0.22), rgba(16,12,14,0.92) 84%), var(--card-art, none) center/cover, var(--card-bg-2); justify-content: flex-end; padding-bottom: 24px; }
     .secret-back { transform: rotateY(180deg); background: #f5efe2; color: #1d1712; box-shadow: inset 0 0 0 10px #f5efe2, inset 0 0 0 11.5px rgba(139,98,48,0.45); }
+
+    /* 柱状亮票条 */
+    .vote-bar-row { margin-bottom: 10px; }
+    .vote-bar-head { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    .vote-bar-track { height: 11px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .vote-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #ef4444); }
 
     /* 阿瓦隆 5 轮圆盾 */
     .quest-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
     .quest-orb { padding: 10px 6px; border-radius: 12px; border: 1.5px solid var(--card-border); background: var(--card-bg-2); text-align: center; }
-    .quest-orb.cur { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .quest-orb.cur  { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
     .quest-orb.pass { background: rgba(37,99,235,0.26); border-color: #3b82f6; color: #93c5fd; }
     .quest-orb.fail { background: rgba(220,38,38,0.28); border-color: #ef4444; color: #fca5a5; }
 
-    /* 假面艺术家画布 */
     .draw-board { width: 100%; max-width: 560px; aspect-ratio: 4 / 3; background: #faf7f0; border-radius: 14px; border: 2px solid var(--card-border-hover); display: block; margin: 10px auto; touch-action: none; }
 
     .mark-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
     .mark-btn { padding: 8px 4px; border-radius: 9px; border: 1px solid var(--card-border); background: var(--card-bg-2); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
     .mark-btn.active { border-color: var(--accent); background: var(--pill-bg); color: var(--accent); }
+
+    .sleep-screen {
+      text-align: center; padding: 48px 18px; border-radius: 16px;
+      border: 1px dashed var(--card-border); background: rgba(0,0,0,0.34); color: var(--text-muted);
+    }
+
+    @media (max-width: 600px) {
+      .stage-hero { padding: 14px; gap: 12px; }
+      .stage-hero-art { width: 64px; height: 86px; }
+      .seat-grid { grid-template-columns: repeat(2, 1fr); }
+    }
   </style>
 </head>
 <body>
@@ -87,8 +209,43 @@
     </div>
   </div>
 
+  <!-- 预言家 3D 验牌结果弹窗 -->
+  <div class="modal-backdrop" id="seer-res-modal" hidden>
+    <div style="text-align:center;">
+      <div class="secret-wrap" id="seer-res-box">
+        <div class="secret-inner" id="seer-res-card" style="--card-art:url('/assets/cards/werewolf-seer.jpg')">
+          <div class="secret-face secret-front">
+            <div class="serif" style="font-size:20px;font-weight:900;color:var(--accent);">查验结果</div>
+          </div>
+          <div class="secret-face secret-back" id="seer-res-back">
+            <div style="font-size:12px;color:#7a6a58;margin-bottom:8px;" id="seer-res-who">查验目标</div>
+            <div class="serif" style="font-size:34px;font-weight:900;" id="seer-res-val">好人</div>
+            <div style="font-size:12px;color:#7a6a58;margin-top:10px;">已自动记入你的私密标记</div>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-gold" id="seer-res-done" style="padding:12px 28px;font-size:15px;" type="button">记住了 · 结束预言家回合</button>
+    </div>
+  </div>
+
+  <!-- 阿瓦隆新手必看图鉴弹窗 -->
+  <div class="modal-backdrop" id="avalon-guide-modal" hidden>
+    <div class="modal-card" style="max-width:520px;text-align:left;">
+      <button class="modal-close" id="avalon-guide-close" type="button">✕</button>
+      <h2 class="serif" style="margin-bottom:6px;">📖 阿瓦隆 · 新手 1 分钟上手</h2>
+      <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">
+        <b>核心规则</b>：全场分 <b>蓝方（好人）</b> 和 <b>红方（坏人）</b>，共 5 轮任务。每轮队长选人出征 → 全员投票同意 → 出征者秘密交「成功/失败」卡。<b>蓝方先赢 3 轮</b>进入刺杀环节；<b>红方破坏 3 轮（或连续 5 次否决组队，或终局刺杀梅林）</b>即胜！
+      </p>
+      <div class="guide-role-row"><img src="/assets/cards/avalon-merlin.jpg" alt="" /><div><b style="color:#60a5fa;">梅林（蓝方核心）</b><div style="font-size:12px;color:var(--text-muted);">开局能看到所有红方（除莫德雷德）。要暗中带队赢 3 轮，但<b>绝对不能暴露自己</b>，否则会被刺客翻盘！</div></div></div>
+      <div class="guide-role-row"><img src="/assets/cards/avalon-percival.jpg" alt="" /><div><b style="color:#60a5fa;">派西维尔（蓝方护卫）</b><div style="font-size:12px;color:var(--text-muted);">开局看到 2 个人（真梅林 + 假梅林莫甘娜），需听发言分辨真假并帮梅林挡刀。</div></div></div>
+      <div class="guide-role-row"><img src="/assets/cards/avalon-cover.jpg" alt="" /><div><b style="color:#60a5fa;">亚瑟忠臣（蓝方平民）</b><div style="font-size:12px;color:var(--text-muted);">没有夜间视野，靠听发言和看谁出任务出「失败」抓坏人。出任务只能点「成功」。</div></div></div>
+      <div class="guide-role-row"><img src="/assets/cards/avalon-morgana.jpg" alt="" /><div><b style="color:#ff7b89;">莫甘娜（红方伪装者）</b><div style="font-size:12px;color:var(--text-muted);">在派西维尔眼里像梅林，负责假扮梅林混淆视听、混进任务队伍点「失败」。</div></div></div>
+      <div class="guide-role-row"><img src="/assets/cards/avalon-assassin.jpg" alt="" /><div><b style="color:#ff7b89;">刺客（红方终结者）</b><div style="font-size:12px;color:var(--text-muted);">就算蓝方先赢 3 轮，刺客只要在终局指认出谁是「梅林」，红方直接逆天翻盘！</div></div></div>
+    </div>
+  </div>
+
   <script src="/vendor/qrcode.min.js"></script>
   <script src="/hub-api/socket.io/socket.io.js"></script>
-  <script src="/play.js?v=110"></script>
+  <script src="/play.js?v=125"></script>
 </body>
 </html>

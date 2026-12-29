@@ -44,6 +44,105 @@ const AVALON_QUEST_SIZES = {
   10: [3, 4, 4, 5, 5],
 };
 
+const WW_ROLE_NAMES = {
+  wolf: "狼人",
+  seer: "预言家",
+  witch: "女巫",
+  guard: "守卫",
+  hunter: "猎人",
+  villager: "村民",
+};
+const WW_GOD_ROLES = new Set(["seer", "witch", "guard", "hunter"]);
+
+function buildWerewolfRoles(n, options = {}) {
+  // 默认 6 人局：2狼 + 预言家 + 女巫 + 2民（可勾选加守卫/猎人替换村民）
+  const wolfCount = n >= 8 ? 3 : (n >= 5 ? 2 : 1);
+  const roles = Array(wolfCount).fill("wolf");
+  roles.push("seer");
+  if (n >= 5) roles.push("witch");
+  if (options.withGuard && roles.length < n) roles.push("guard");
+  if ((options.withHunter || n >= 7) && roles.length < n) roles.push("hunter");
+  if (n >= 10 && !roles.includes("guard") && roles.length < n) roles.push("guard");
+  while (roles.length < n) roles.push("villager");
+  return shuffle(roles);
+}
+
+function nextWerewolfNightPhase(g, afterPhase) {
+  const hasAliveRole = (r) => g.aliveIds.some((id) => g.roles[id] === r);
+  const order = ["night_wolf", "night_guard", "night_seer", "night_witch"];
+  const startIdx = afterPhase ? order.indexOf(afterPhase) + 1 : 0;
+  for (let i = startIdx; i < order.length; i++) {
+    const ph = order[i];
+    if (ph === "night_wolf" && hasAliveRole("wolf")) return ph;
+    if (ph === "night_guard" && hasAliveRole("guard")) return ph;
+    if (ph === "night_seer" && hasAliveRole("seer")) return ph;
+    if (ph === "night_witch" && hasAliveRole("witch")) return ph;
+  }
+  return "day_resolve";
+}
+
+function checkWerewolfWinner(g) {
+  const aliveWolves = g.aliveIds.filter((id) => g.roles[id] === "wolf").length;
+  const aliveGods = g.aliveIds.filter((id) => WW_GOD_ROLES.has(g.roles[id])).length;
+  const aliveVillagers = g.aliveIds.filter((id) => g.roles[id] === "villager").length;
+  const hasGodsInGame = Object.values(g.roles).some((r) => WW_GOD_ROLES.has(r));
+  const hasVillagersInGame = Object.values(g.roles).some((r) => r === "villager");
+
+  if (aliveWolves === 0) return { winner: "good", reason: "所有狼人已被放逐，好人阵营获胜！" };
+  // 屠边规则：神职全灭 或 村民全灭即狼人胜
+  if (hasGodsInGame && aliveGods === 0) return { winner: "wolf", reason: "神职已全部出局（屠神），狼人阵营获胜！" };
+  if (hasVillagersInGame && aliveVillagers === 0) return { winner: "wolf", reason: "村民已全部出局（屠民），狼人阵营获胜！" };
+  if (aliveWolves >= g.aliveIds.length - aliveWolves) return { winner: "wolf", reason: "狼人人数已占优，狼人阵营获胜！" };
+  return null;
+}
+
+function resolveWerewolfNight(room, g) {
+  const deaths = [];
+  const poisoned = new Set();
+  const wolfTarget = g.nightActions.wolfTarget;
+  const guardTarget = g.nightActions.guardTarget;
+  const witchHeal = g.nightActions.witchHeal;
+  const witchPoison = g.nightActions.witchPoison;
+
+  // 同守同救奶穿规则
+  if (wolfTarget && g.aliveIds.includes(wolfTarget)) {
+    const guarded = guardTarget === wolfTarget;
+    const healed = witchHeal && wolfTarget === g.nightActions.wolfTarget;
+    if (guarded && healed) {
+      deaths.push(wolfTarget); // 奶穿死亡
+    } else if (!guarded && !healed) {
+      deaths.push(wolfTarget);
+    }
+  }
+  if (witchPoison && g.aliveIds.includes(witchPoison) && !deaths.includes(witchPoison)) {
+    deaths.push(witchPoison);
+    poisoned.add(witchPoison);
+  }
+
+  g.lastGuardTarget = guardTarget || null;
+  g.aliveIds = g.aliveIds.filter((id) => !deaths.includes(id));
+  g.lastNightDeaths = deaths.map((id) => ({ id, name: room.players[id]?.name || "", seat: room.players[id]?.seat }));
+
+  // 检查是否触发猎人开枪（被刀且非被毒）
+  const deadHunter = deaths.find((id) => g.roles[id] === "hunter" && !poisoned.has(id));
+  const win = checkWerewolfWinner(g);
+  if (win) {
+    g.phase = "ended";
+    g.winner = win.winner;
+    g.winReason = win.reason;
+    return;
+  }
+  if (deadHunter) {
+    g.pendingHunterId = deadHunter;
+    g.hunterNextPhase = "day_speak";
+    g.phase = "hunter_shoot";
+    return;
+  }
+  const aliveOrdered = g.aliveIds;
+  g.speakStartId = aliveOrdered.length ? aliveOrdered[Math.floor(Math.random() * aliveOrdered.length)] : null;
+  g.phase = "day_speak";
+}
+
 function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -51,6 +150,201 @@ function shuffle(arr) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+// ==================== 德州扑克牌型评估器 (7选5) ====================
+const HOLDEM_SUITS = ["♠", "♥", "♣", "♦"];
+const HOLDEM_RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+const RANK_LABELS = { 11: "J", 12: "Q", 13: "K", 14: "A" };
+const HAND_NAMES = [
+  "高牌", "一对", "两对", "三条", "顺子", "同花", "葫芦", "四条", "同花顺", "皇家同花顺",
+];
+
+function makeDeck() {
+  const d = [];
+  for (const s of HOLDEM_SUITS) {
+    for (const r of HOLDEM_RANKS) {
+      d.push({ r, s, label: (RANK_LABELS[r] || String(r)) + s });
+    }
+  }
+  return shuffle(d);
+}
+
+function eval5(cards) {
+  const ranks = cards.map((c) => c.r).sort((a, b) => b - a);
+  const flush = cards.every((c) => c.s === cards[0].s);
+  const counts = {};
+  ranks.forEach((r) => { counts[r] = (counts[r] || 0) + 1; });
+  const groups = Object.entries(counts)
+    .map(([r, cnt]) => ({ r: Number(r), cnt }))
+    .sort((a, b) => b.cnt - a.cnt || b.r - a.r);
+
+  let straightHigh = 0;
+  const uniq = [...new Set(ranks)];
+  if (uniq.length === 5) {
+    if (uniq[0] - uniq[4] === 4) straightHigh = uniq[0];
+    else if (uniq[0] === 14 && uniq[1] === 5 && uniq[4] === 2) straightHigh = 5;
+  }
+
+  let cat = 0;
+  let tie = groups.map((g) => g.r);
+  if (flush && straightHigh) {
+    cat = straightHigh === 14 ? 9 : 8;
+    tie = [straightHigh];
+  } else if (groups[0].cnt === 4) {
+    cat = 7;
+  } else if (groups[0].cnt === 3 && groups[1].cnt === 2) {
+    cat = 6;
+  } else if (flush) {
+    cat = 5;
+    tie = ranks;
+  } else if (straightHigh) {
+    cat = 4;
+    tie = [straightHigh];
+  } else if (groups[0].cnt === 3) {
+    cat = 3;
+  } else if (groups[0].cnt === 2 && groups[1].cnt === 2) {
+    cat = 2;
+  } else if (groups[0].cnt === 2) {
+    cat = 1;
+  } else {
+    cat = 0;
+    tie = ranks;
+  }
+  const score = [cat, ...tie].reduce((acc, v) => acc * 16 + v, 0);
+  return { cat, name: HAND_NAMES[cat], score };
+}
+
+function evalBest7(cards) {
+  let best = null;
+  const n = cards.length;
+  for (let a = 0; a < n; a++) {
+    for (let b = a + 1; b < n; b++) {
+      for (let c = b + 1; c < n; c++) {
+        for (let d = c + 1; d < n; d++) {
+          for (let e = d + 1; e < n; e++) {
+            const res = eval5([cards[a], cards[b], cards[c], cards[d], cards[e]]);
+            if (!best || res.score > best.score) best = res;
+          }
+        }
+      }
+    }
+  }
+  return best || { cat: 0, name: "高牌", score: 0 };
+}
+
+function dealHoldemHand(g, room) {
+  const activeOrder = g.order.filter((pid) => (g.stacks[pid] || 0) > 0);
+  if (activeOrder.length < 2) {
+    g.order.forEach((pid) => { g.stacks[pid] = g.buyIn; });
+  }
+  const deck = makeDeck();
+  g.deck = deck;
+  g.community = [];
+  g.hands = {};
+  g.bets = {};
+  g.folded = [];
+  g.acted = [];
+  g.pot = 0;
+  g.currentBet = 0;
+  g.phase = "preflop";
+  g.winners = [];
+  g.lastLog = "新一手发牌开始";
+
+  const n = g.order.length;
+  g.order.forEach((pid) => {
+    g.hands[pid] = [deck.pop(), deck.pop()];
+    g.bets[pid] = 0;
+  });
+
+  const sbIdx = (g.dealerIdx + 1) % n;
+  const bbIdx = (g.dealerIdx + 2) % n;
+  const postBlind = (pid, amt) => {
+    const pay = Math.min(g.stacks[pid], amt);
+    g.stacks[pid] -= pay;
+    g.bets[pid] += pay;
+    g.pot += pay;
+    if (g.bets[pid] > g.currentBet) g.currentBet = g.bets[pid];
+  };
+  postBlind(g.order[sbIdx], g.sb);
+  postBlind(g.order[bbIdx], g.bb);
+  g.turnIdx = (bbIdx + 1) % n;
+  if (n === 2) g.turnIdx = sbIdx;
+}
+
+function advanceHoldemTurn(g, room) {
+  const alive = g.order.filter((pid) => !g.folded.includes(pid));
+  if (alive.length <= 1) {
+    const winId = alive[0];
+    g.stacks[winId] += g.pot;
+    g.winners = [{ id: winId, name: room.players[winId]?.name || "", handName: "其余玩家弃牌", won: g.pot }];
+    g.phase = "showdown";
+    return;
+  }
+
+  const canAct = alive.filter((pid) => g.stacks[pid] > 0);
+  const allMatched = canAct.every((pid) => g.acted.includes(pid) && g.bets[pid] === g.currentBet);
+  if (allMatched || canAct.length === 0) {
+    // 进入下一条街
+    g.order.forEach((pid) => { g.bets[pid] = 0; });
+    g.currentBet = 0;
+    g.acted = [];
+    if (g.phase === "preflop") {
+      g.community.push(g.deck.pop(), g.deck.pop(), g.deck.pop());
+      g.phase = "flop";
+    } else if (g.phase === "flop") {
+      g.community.push(g.deck.pop());
+      g.phase = "turn";
+    } else if (g.phase === "turn") {
+      g.community.push(g.deck.pop());
+      g.phase = "river";
+    } else if (g.phase === "river") {
+      resolveHoldemShowdown(g, room);
+      return;
+    }
+    if (canAct.length <= 1) {
+      while (g.community.length < 5) g.community.push(g.deck.pop());
+      resolveHoldemShowdown(g, room);
+      return;
+    }
+    // 翻牌后从庄家左手边第一个未弃牌且有筹码的人开始
+    const n = g.order.length;
+    for (let k = 1; k <= n; k++) {
+      const idx = (g.dealerIdx + k) % n;
+      const pid = g.order[idx];
+      if (!g.folded.includes(pid) && g.stacks[pid] > 0) {
+        g.turnIdx = idx;
+        return;
+      }
+    }
+    return;
+  }
+
+  const n = g.order.length;
+  for (let k = 1; k <= n; k++) {
+    const idx = (g.turnIdx + k) % n;
+    const pid = g.order[idx];
+    if (!g.folded.includes(pid) && g.stacks[pid] > 0) {
+      g.turnIdx = idx;
+      return;
+    }
+  }
+}
+
+function resolveHoldemShowdown(g, room) {
+  const alive = g.order.filter((pid) => !g.folded.includes(pid));
+  const evals = alive.map((pid) => ({
+    id: pid,
+    name: room.players[pid]?.name || "",
+    res: evalBest7([...g.hands[pid], ...g.community]),
+  }));
+  evals.sort((a, b) => b.res.score - a.res.score);
+  const topScore = evals[0].res.score;
+  const topWinners = evals.filter((e) => e.res.score === topScore);
+  const share = Math.floor(g.pot / topWinners.length);
+  topWinners.forEach((w) => { g.stacks[w.id] += share; });
+  g.winners = topWinners.map((w) => ({ id: w.id, name: w.name, handName: w.res.name, won: share }));
+  g.phase = "showdown";
 }
 
 function getSeatedPlayers(room) {
@@ -63,6 +357,38 @@ function getSeatedPlayers(room) {
 function startGame(room, gameType, options = {}) {
   const players = getSeatedPlayers(room);
   const n = players.length;
+
+  if (gameType === "werewolf") {
+    if (n < 4 || n > 10) throw new Error("狼人杀需要 4~10 名真人玩家加入房间（推荐 6~8 人）");
+    const shuffled = buildWerewolfRoles(n, options);
+    const roles = {};
+    players.forEach((p, i) => { roles[p.id] = shuffled[i]; });
+
+    room.activeGame = {
+      id: crypto.randomBytes(4).toString("hex"),
+      type: "werewolf",
+      version: 1,
+      day: 1,
+      phase: "deal", // deal | night_wolf | night_guard | night_seer | night_witch | day_speak | day_vote | day_reveal | hunter_shoot | ended
+      roles,
+      aliveIds: players.map((p) => p.id),
+      readyIds: [],
+      witchHealUsed: false,
+      witchPoisonUsed: false,
+      lastGuardTarget: null,
+      seerChecks: {}, // { targetId: 'wolf' | 'good' }
+      nightActions: { wolfVotes: {}, wolfTarget: null, guardTarget: null, seerTarget: null, witchHeal: false, witchPoison: null },
+      lastNightDeaths: [],
+      speakStartId: null,
+      dayVotes: {},
+      lastVoteReveal: null,
+      pendingHunterId: null,
+      hunterNextPhase: null,
+      winner: null,
+      winReason: "",
+    };
+    return room.activeGame;
+  }
 
   if (gameType === "undercover") {
     if (n < 3) throw new Error("谁是卧底至少需要 3 名真人玩家加入房间");
@@ -214,6 +540,40 @@ function startGame(room, gameType, options = {}) {
     return room.activeGame;
   }
 
+  if (gameType === "holdem") {
+    if (n < 2 || n > 8) throw new Error("德州扑克需要 2~8 名真人玩家加入房间");
+    const buyIn = Math.max(100, Number(options.buyIn) || 1000);
+    const stacks = {};
+    players.forEach((p) => { stacks[p.id] = buyIn; });
+    const g = {
+      id: crypto.randomBytes(4).toString("hex"),
+      type: "holdem",
+      version: 1,
+      handNo: 1,
+      buyIn,
+      sb: 10,
+      bb: 20,
+      order: players.map((p) => p.id),
+      dealerIdx: 0,
+      stacks,
+      deck: [],
+      community: [],
+      hands: {},
+      bets: {},
+      folded: [],
+      acted: [],
+      pot: 0,
+      currentBet: 0,
+      turnIdx: 0,
+      phase: "preflop",
+      winners: [],
+      lastLog: "",
+    };
+    dealHoldemHand(g, room);
+    room.activeGame = g;
+    return g;
+  }
+
   throw new Error("不支持的游戏类型");
 }
 
@@ -226,6 +586,103 @@ function handleGameAction(room, actor, payload = {}) {
   if (action === "close") {
     room.activeGame = null;
     return null;
+  }
+
+  // ---------- 狼人杀 ----------
+  if (g.type === "werewolf") {
+    if (action === "ready" && g.phase === "deal") {
+      if (!g.readyIds.includes(actor.id)) g.readyIds.push(actor.id);
+      if (g.readyIds.length >= g.aliveIds.length) {
+        g.phase = nextWerewolfNightPhase(g, null);
+      }
+    } else if (action === "force_night" && g.phase === "deal") {
+      g.phase = nextWerewolfNightPhase(g, null);
+    } else if (action === "wolf_kill" && g.phase === "night_wolf") {
+      if (g.roles[actor.id] !== "wolf" || !g.aliveIds.includes(actor.id)) throw new Error("只有存活狼人可以刀人");
+      const tid = payload.targetId;
+      if (!g.aliveIds.includes(tid)) throw new Error("请选择存活目标");
+      g.nightActions.wolfVotes[actor.id] = tid;
+      if (payload.confirm) {
+        g.nightActions.wolfTarget = tid;
+        const nxt = nextWerewolfNightPhase(g, "night_wolf");
+        if (nxt === "day_resolve") resolveWerewolfNight(room, g);
+        else g.phase = nxt;
+      }
+    } else if (action === "guard_protect" && g.phase === "night_guard") {
+      if (g.roles[actor.id] !== "guard" || !g.aliveIds.includes(actor.id)) throw new Error("只有存活守卫可以守护");
+      const tid = payload.targetId || null;
+      if (tid && tid === g.lastGuardTarget) throw new Error("不能连续两晚守护同一名玩家");
+      g.nightActions.guardTarget = tid;
+      const nxt = nextWerewolfNightPhase(g, "night_guard");
+      if (nxt === "day_resolve") resolveWerewolfNight(room, g);
+      else g.phase = nxt;
+    } else if (action === "seer_check" && g.phase === "night_seer") {
+      if (g.roles[actor.id] !== "seer" || !g.aliveIds.includes(actor.id)) throw new Error("只有存活预言家可以验牌");
+      const tid = payload.targetId;
+      if (!g.aliveIds.includes(tid) || tid === actor.id) throw new Error("请选择其他存活玩家");
+      g.nightActions.seerTarget = tid;
+      g.seerChecks[tid] = g.roles[tid] === "wolf" ? "wolf" : "good";
+    } else if (action === "seer_done" && g.phase === "night_seer") {
+      const nxt = nextWerewolfNightPhase(g, "night_seer");
+      if (nxt === "day_resolve") resolveWerewolfNight(room, g);
+      else g.phase = nxt;
+    } else if (action === "witch_act" && g.phase === "night_witch") {
+      if (g.roles[actor.id] !== "witch" || !g.aliveIds.includes(actor.id)) throw new Error("只有存活女巫可以用药");
+      const { mode, targetId } = payload; // 'heal' | 'poison' | 'skip'
+      if (mode === "heal") {
+        if (g.witchHealUsed) throw new Error("解药已用完");
+        if (!g.nightActions.wolfTarget) throw new Error("今晚无人被刀");
+        if (g.nightActions.wolfTarget === actor.id && g.day > 1) throw new Error("规则设定：女巫仅第一晚可自救");
+        g.witchHealUsed = true;
+        g.nightActions.witchHeal = true;
+      } else if (mode === "poison") {
+        if (g.witchPoisonUsed) throw new Error("毒药已用完");
+        if (!g.aliveIds.includes(targetId)) throw new Error("请选择有效的存活玩家");
+        g.witchPoisonUsed = true;
+        g.nightActions.witchPoison = targetId;
+      }
+      resolveWerewolfNight(room, g);
+    } else if (action === "to_vote" && g.phase === "day_speak") {
+      g.phase = "day_vote";
+      g.dayVotes = {};
+    } else if (action === "vote" && g.phase === "day_vote") {
+      if (!g.aliveIds.includes(actor.id)) throw new Error("你已出局，无法投票");
+      const tid = payload.targetId;
+      if (tid !== "skip" && !g.aliveIds.includes(tid)) throw new Error("请选择有效目标");
+      g.dayVotes[actor.id] = tid;
+      if (Object.keys(g.dayVotes).length >= g.aliveIds.length) {
+        resolveWerewolfDayVote(room, g);
+      }
+    } else if (action === "force_reveal" && g.phase === "day_vote") {
+      resolveWerewolfDayVote(room, g);
+    } else if (action === "next_night" && g.phase === "day_reveal") {
+      g.day += 1;
+      g.nightActions = { wolfVotes: {}, wolfTarget: null, guardTarget: null, seerTarget: null, witchHeal: false, witchPoison: null };
+      g.phase = nextWerewolfNightPhase(g, null);
+    } else if (action === "hunter_shoot" && g.phase === "hunter_shoot") {
+      if (actor.id !== g.pendingHunterId && actor.id !== room.hostPlayerId) throw new Error("只有触发技能的猎人可以开枪");
+      const tid = payload.targetId;
+      if (tid && tid !== "skip" && g.aliveIds.includes(tid)) {
+        g.aliveIds = g.aliveIds.filter((id) => id !== tid);
+        g.lastVoteReveal = { ...(g.lastVoteReveal || {}), hunterShotName: room.players[tid]?.name || "" };
+      }
+      g.pendingHunterId = null;
+      const win = checkWerewolfWinner(g);
+      if (win) {
+        g.phase = "ended";
+        g.winner = win.winner;
+        g.winReason = win.reason;
+      } else if (g.hunterNextPhase === "next_night") {
+        g.day += 1;
+        g.nightActions = { wolfVotes: {}, wolfTarget: null, guardTarget: null, seerTarget: null, witchHeal: false, witchPoison: null };
+        g.phase = nextWerewolfNightPhase(g, null);
+      } else {
+        g.speakStartId = g.aliveIds.length ? g.aliveIds[Math.floor(Math.random() * g.aliveIds.length)] : null;
+        g.phase = "day_speak";
+      }
+    }
+    g.version += 1;
+    return g;
   }
 
   // ---------- 谁是卧底 ----------
@@ -443,7 +900,101 @@ function handleGameAction(room, actor, payload = {}) {
     return g;
   }
 
+  // ---------- 德州扑克 ----------
+  if (g.type === "holdem") {
+    if (action === "next_hand" && g.phase === "showdown") {
+      g.handNo += 1;
+      g.dealerIdx = (g.dealerIdx + 1) % g.order.length;
+      dealHoldemHand(g, room);
+      g.version += 1;
+      return g;
+    }
+    if (g.phase === "showdown") return g;
+    const curId = g.order[g.turnIdx];
+    if (actor.id !== curId) throw new Error("还没轮到你行动");
+
+    const toCall = Math.max(0, g.currentBet - (g.bets[actor.id] || 0));
+    if (action === "fold") {
+      g.folded.push(actor.id);
+      g.lastLog = `${actor.name} 弃牌`;
+    } else if (action === "call") {
+      const pay = Math.min(g.stacks[actor.id], toCall);
+      g.stacks[actor.id] -= pay;
+      g.bets[actor.id] += pay;
+      g.pot += pay;
+      if (!g.acted.includes(actor.id)) g.acted.push(actor.id);
+      g.lastLog = pay === 0 ? `${actor.name} 过牌` : `${actor.name} 跟注 ${pay}`;
+    } else if (action === "raise") {
+      const extra = Math.max(g.bb, Number(payload.amount) || g.bb * 2);
+      const totalNeed = toCall + extra;
+      const pay = Math.min(g.stacks[actor.id], totalNeed);
+      g.stacks[actor.id] -= pay;
+      g.bets[actor.id] += pay;
+      g.pot += pay;
+      if (g.bets[actor.id] > g.currentBet) {
+        g.currentBet = g.bets[actor.id];
+        g.acted = [actor.id];
+      } else if (!g.acted.includes(actor.id)) {
+        g.acted.push(actor.id);
+      }
+      g.lastLog = `${actor.name} 加注至 ${g.bets[actor.id]}`;
+    } else if (action === "allin") {
+      const pay = g.stacks[actor.id];
+      g.stacks[actor.id] = 0;
+      g.bets[actor.id] += pay;
+      g.pot += pay;
+      if (g.bets[actor.id] > g.currentBet) {
+        g.currentBet = g.bets[actor.id];
+        g.acted = [actor.id];
+      } else if (!g.acted.includes(actor.id)) {
+        g.acted.push(actor.id);
+      }
+      g.lastLog = `${actor.name} All-In (${pay})！`;
+    }
+    advanceHoldemTurn(g, room);
+    g.version += 1;
+    return g;
+  }
+
   return g;
+}
+
+function resolveWerewolfDayVote(room, g) {
+  const counts = {};
+  Object.values(g.dayVotes).forEach((tid) => {
+    if (tid && tid !== "skip") counts[tid] = (counts[tid] || 0) + 1;
+  });
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  let eliminatedId = null;
+  let isTie = false;
+  if (sorted.length >= 2 && sorted[0][1] === sorted[1][1]) {
+    isTie = true;
+  } else if (sorted.length >= 1) {
+    eliminatedId = sorted[0][0];
+  }
+  if (eliminatedId) {
+    g.aliveIds = g.aliveIds.filter((id) => id !== eliminatedId);
+  }
+  g.lastVoteReveal = {
+    counts,
+    isTie,
+    eliminatedId,
+    eliminatedName: eliminatedId ? (room.players[eliminatedId]?.name || "") : null,
+  };
+  const win = checkWerewolfWinner(g);
+  if (win) {
+    g.phase = "ended";
+    g.winner = win.winner;
+    g.winReason = win.reason;
+    return;
+  }
+  if (eliminatedId && g.roles[eliminatedId] === "hunter") {
+    g.pendingHunterId = eliminatedId;
+    g.hunterNextPhase = "next_night";
+    g.phase = "hunter_shoot";
+    return;
+  }
+  g.phase = "day_reveal";
 }
 
 function resolveUndercoverVote(room, g) {
@@ -537,6 +1088,43 @@ function serializeGameForViewer(room, viewerId, isScreen = false) {
   }));
 
   const viewer = isScreen ? null : viewerId;
+
+  if (g.type === "werewolf") {
+    const ended = g.phase === "ended";
+    const myRole = viewer ? g.roles[viewer] : null;
+    const wolfTeammates = myRole === "wolf"
+      ? Object.entries(g.roles).filter(([pid, r]) => r === "wolf" && pid !== viewer).map(([pid]) => pid)
+      : [];
+    const witchVictimId = (myRole === "witch" && g.phase === "night_witch" && !g.witchHealUsed)
+      ? g.nightActions.wolfTarget
+      : null;
+    return {
+      id: g.id, type: g.type, version: g.version, day: g.day, phase: g.phase,
+      players,
+      aliveIds: g.aliveIds,
+      readyIds: g.readyIds,
+      myRole,
+      myRoleName: myRole ? WW_ROLE_NAMES[myRole] : null,
+      wolfTeammates,
+      wolfVotes: myRole === "wolf" ? g.nightActions.wolfVotes : {},
+      lastGuardTarget: myRole === "guard" ? g.lastGuardTarget : null,
+      seerChecks: myRole === "seer" ? g.seerChecks : {},
+      seerCheckedThisNight: myRole === "seer" ? g.nightActions.seerTarget : null,
+      witchHealUsed: myRole === "witch" ? g.witchHealUsed : false,
+      witchPoisonUsed: myRole === "witch" ? g.witchPoisonUsed : false,
+      witchVictimId,
+      canWitchSelfSave: g.day === 1,
+      lastNightDeaths: g.lastNightDeaths,
+      speakStartId: g.speakStartId,
+      votedIds: Object.keys(g.dayVotes),
+      myVote: viewer ? (g.dayVotes[viewer] || null) : null,
+      lastVoteReveal: g.lastVoteReveal,
+      pendingHunterId: g.pendingHunterId,
+      winner: g.winner,
+      winReason: g.winReason,
+      revealAll: ended ? { roles: g.roles, roleNames: WW_ROLE_NAMES } : null,
+    };
+  }
 
   if (g.type === "undercover") {
     const ended = g.phase === "ended";
@@ -647,6 +1235,31 @@ function serializeGameForViewer(room, viewerId, isScreen = false) {
       myVote: viewer ? (g.votes[viewer] || null) : null,
       winner: g.winner,
       revealAll: ended ? { word: g.word, fakerId: g.fakerId, votes: g.votes } : null,
+    };
+  }
+
+  if (g.type === "holdem") {
+    const showdown = g.phase === "showdown";
+    const curId = showdown ? null : g.order[g.turnIdx];
+    return {
+      id: g.id, type: g.type, version: g.version, handNo: g.handNo, phase: g.phase,
+      players,
+      buyIn: g.buyIn,
+      sb: g.sb,
+      bb: g.bb,
+      dealerId: g.order[g.dealerIdx],
+      currentTurnId: curId,
+      pot: g.pot,
+      currentBet: g.currentBet,
+      community: g.community,
+      stacks: g.stacks,
+      bets: g.bets,
+      folded: g.folded,
+      myCards: viewer ? (g.hands[viewer] || []) : [],
+      toCall: viewer ? Math.max(0, g.currentBet - (g.bets[viewer] || 0)) : 0,
+      lastLog: g.lastLog,
+      winners: g.winners,
+      revealHands: showdown ? g.hands : null,
     };
   }
 
