@@ -149,7 +149,61 @@ function computeSettlements(playersWithStats) {
   };
 }
 
+function defaultStage() {
+  return {
+    preset: "werewolf",
+    stepIndex: 0,
+    customTitle: "",
+    customHint: "",
+    timer: {
+      durationSec: 60,
+      remainingSec: 60,
+      running: false,
+      endsAt: null,
+    },
+    poll: null,
+  };
+}
+
+function serializePoll(room) {
+  const poll = room.stage?.poll;
+  if (!poll) return null;
+  const votedIds = Object.keys(poll.votes || {});
+  const totalRealPlayers = Object.values(room.players).filter((p) => !p.isVirtual).length;
+  const counts = {};
+  const votersByOption = {};
+  for (const opt of poll.options) {
+    counts[opt.id] = 0;
+    votersByOption[opt.id] = [];
+  }
+  for (const [pid, optId] of Object.entries(poll.votes || {})) {
+    if (counts[optId] !== undefined) {
+      counts[optId] += 1;
+      if (!poll.anonymous && room.players[pid]) {
+        votersByOption[optId].push(room.players[pid].name);
+      }
+    }
+  }
+  return {
+    id: poll.id,
+    title: poll.title,
+    active: Boolean(poll.active),
+    revealed: Boolean(poll.revealed),
+    anonymous: Boolean(poll.anonymous),
+    votedIds,
+    votedCount: votedIds.length,
+    totalVoters: Math.max(totalRealPlayers, votedIds.length),
+    options: poll.options.map((opt) => ({
+      id: opt.id,
+      label: opt.label,
+      votes: poll.revealed ? counts[opt.id] : null,
+      voters: poll.revealed && !poll.anonymous ? votersByOption[opt.id] : [],
+    })),
+  };
+}
+
 function serializeRoom(room) {
+  if (!room.stage) room.stage = defaultStage();
   const balances = computeBalances(room);
   const initial = Number(room.initialChips) || 0;
 
@@ -184,6 +238,14 @@ function serializeRoom(room) {
     transactions: room.transactions.slice(-150).reverse(),
     totalTransactions: room.transactions.length,
     settlements,
+    stage: {
+      preset: room.stage.preset || "werewolf",
+      stepIndex: Number(room.stage.stepIndex) || 0,
+      customTitle: room.stage.customTitle || "",
+      customHint: room.stage.customHint || "",
+      timer: room.stage.timer || defaultStage().timer,
+      poll: serializePoll(room),
+    },
   };
 }
 
@@ -255,6 +317,7 @@ app.post("/api/rooms", (req, res) => {
     createdAt: Date.now(),
     players: { [hostId]: hostPlayer },
     transactions: [],
+    stage: defaultStage(),
   };
 
   store.rooms[code] = room;
@@ -563,6 +626,114 @@ app.post("/api/rooms/:code/reset", (req, res) => {
   }
 
   room.transactions = [];
+  saveStore();
+  broadcastRoom(room);
+  res.json({ room: serializeRoom(room) });
+});
+
+// 10. 更新公屏阶段引导与倒计时
+app.patch("/api/rooms/:code/stage", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.body?.token;
+  const actor = findPlayerByToken(room, token);
+  if (!actor) return res.status(401).json({ error: "请先加入房间" });
+
+  if (!room.stage) room.stage = defaultStage();
+  const { preset, stepIndex, customTitle, customHint, timerAction, durationSec } = req.body || {};
+
+  if (preset !== undefined) room.stage.preset = String(preset).slice(0, 24);
+  if (stepIndex !== undefined) room.stage.stepIndex = Math.max(0, Number(stepIndex) || 0);
+  if (customTitle !== undefined) room.stage.customTitle = String(customTitle).trim().slice(0, 40);
+  if (customHint !== undefined) room.stage.customHint = String(customHint).trim().slice(0, 120);
+
+  if (timerAction) {
+    const t = room.stage.timer || defaultStage().timer;
+    const now = Date.now();
+    if (timerAction === "set") {
+      const sec = Math.max(5, Math.min(3600, Number(durationSec) || 60));
+      room.stage.timer = { durationSec: sec, remainingSec: sec, running: false, endsAt: null };
+    } else if (timerAction === "start") {
+      const rem = t.running && t.endsAt ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : (t.remainingSec || t.durationSec || 60);
+      const sec = rem > 0 ? rem : (t.durationSec || 60);
+      room.stage.timer = { durationSec: t.durationSec || sec, remainingSec: sec, running: true, endsAt: now + sec * 1000 };
+    } else if (timerAction === "pause") {
+      const rem = t.running && t.endsAt ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : t.remainingSec;
+      room.stage.timer = { ...t, remainingSec: rem, running: false, endsAt: null };
+    } else if (timerAction === "reset") {
+      const sec = t.durationSec || 60;
+      room.stage.timer = { durationSec: sec, remainingSec: sec, running: false, endsAt: null };
+    }
+  }
+
+  saveStore();
+  broadcastRoom(room);
+  res.json({ room: serializeRoom(room) });
+});
+
+// 11. 发起/揭晓/关闭全局投票
+app.post("/api/rooms/:code/poll", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.body?.token;
+  const actor = findPlayerByToken(room, token);
+  if (!actor) return res.status(401).json({ error: "请先加入房间" });
+
+  if (!room.stage) room.stage = defaultStage();
+  const { action = "create", title, options, anonymous = false } = req.body || {};
+
+  if (action === "create") {
+    let opts = [];
+    if (Array.isArray(options) && options.length >= 2) {
+      opts = options
+        .map((o, idx) => ({ id: `opt_${idx + 1}`, label: String(o || "").trim().slice(0, 30) }))
+        .filter((o) => o.label);
+    } else {
+      opts = Object.values(room.players).map((p) => ({ id: p.id, label: `${p.avatar} ${p.name}` }));
+    }
+    if (opts.length < 2) {
+      return res.status(400).json({ error: "至少需要 2 个投票选项（请先邀请好友或添加玩家）" });
+    }
+    room.stage.poll = {
+      id: randomId("poll"),
+      title: String(title || "").trim().slice(0, 40) || "本轮大屏投票",
+      options: opts,
+      votes: {},
+      anonymous: Boolean(anonymous),
+      revealed: false,
+      active: true,
+    };
+  } else if (action === "reveal") {
+    if (room.stage.poll) {
+      room.stage.poll.revealed = true;
+      room.stage.poll.active = false;
+    }
+  } else if (action === "clear") {
+    room.stage.poll = null;
+  }
+
+  saveStore();
+  broadcastRoom(room);
+  res.json({ room: serializeRoom(room) });
+});
+
+// 12. 游客手机端提交投票
+app.post("/api/rooms/:code/poll/vote", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.body?.token;
+  const actor = findPlayerByToken(room, token);
+  if (!actor) return res.status(401).json({ error: "请先加入房间再投票" });
+
+  const poll = room.stage?.poll;
+  if (!poll || !poll.active) return res.status(400).json({ error: "当前没有进行中的投票" });
+
+  const { optionId } = req.body || {};
+  if (!poll.options.some((o) => o.id === optionId)) {
+    return res.status(400).json({ error: "无效的投票选项" });
+  }
+  poll.votes[actor.id] = optionId;
+
   saveStore();
   broadcastRoom(room);
   res.json({ room: serializeRoom(room) });
