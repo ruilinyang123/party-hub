@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-skin="newyear" data-role="guest">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>联机桌游室 · PARTY HUB</title>
+  <link rel="stylesheet" href="/style.css?v=110" />
+  <link rel="stylesheet" href="/room-widget.css?v=110" />
+  <style>
+    .play-wrap { max-width: 1080px; margin: 0 auto; padding: 14px 16px 40px; position: relative; z-index: 2; }
+    .play-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 14px; background: var(--card-bg); border: 1px solid var(--card-border-hover); margin-bottom: 14px; }
+    .play-kicker { font-size: 11px; color: var(--accent); letter-spacing: 0.14em; font-weight: 800; }
+    .play-title { font-size: 22px; font-weight: 900; margin-top: 2px; }
+    .play-desc { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+
+    .seat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+    .seat-btn { position: relative; padding: 14px 12px; border-radius: 13px; min-height: 82px; border: 1.5px solid var(--card-border); background: var(--card-bg-2); color: var(--text); text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; transition: all 0.16s; }
+    .seat-btn:active { transform: scale(0.97); }
+    .seat-btn.sel { border-color: var(--accent); background: var(--pill-bg); box-shadow: 0 0 0 1px var(--accent); }
+    .seat-btn.sel-red { border-color: #ef4444; background: rgba(239, 68, 68, 0.2); box-shadow: 0 0 0 1px #ef4444; }
+    .seat-btn.sel-blue { border-color: #3b82f6; background: rgba(59, 130, 246, 0.22); box-shadow: 0 0 0 1px #3b82f6; }
+    .seat-btn.dead { opacity: 0.42; filter: grayscale(0.8); pointer-events: none; }
+    .seat-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .seat-no { font-size: 12px; font-weight: 800; color: var(--accent); }
+    .seat-name { font-size: 16px; font-weight: 800; }
+    .tag-pill { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.08); color: var(--text-muted); }
+    .tag-good { background: rgba(34,197,94,0.22); color: #4ade80; }
+    .tag-evil { background: rgba(239,68,68,0.26); color: #ff7b89; }
+    .tag-sus  { background: rgba(245,158,11,0.24); color: #fbbf24; }
+    .tag-blue { background: rgba(59,130,246,0.25); color: #60a5fa; }
+
+    .big-cta { width: 100%; padding: 15px; border-radius: 12px; border: none; font-size: 16px; font-weight: 900; cursor: pointer; }
+    .big-cta:disabled { opacity: 0.4; cursor: not-allowed; }
+    .cta-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* 3D 翻牌底牌 */
+    .secret-wrap { width: 256px; height: 340px; perspective: 1200px; margin: 10px auto 16px; cursor: pointer; }
+    .secret-inner { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.65s cubic-bezier(0.22,1,0.36,1); border-radius: 18px; box-shadow: var(--shadow); }
+    .secret-inner.flipped { transform: rotateY(180deg); }
+    .secret-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 18px; border: 1.5px solid var(--card-border-hover); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; overflow: hidden; }
+    .secret-front { background: linear-gradient(180deg, rgba(16,12,14,0.25), rgba(16,12,14,0.92) 84%), var(--card-art, none) center/cover, var(--card-bg-2); justify-content: flex-end; padding-bottom: 24px; }
+    .secret-back { transform: rotateY(180deg); background: #f5efe2; color: #1d1712; box-shadow: inset 0 0 0 10px #f5efe2, inset 0 0 0 11.5px rgba(139,98,48,0.45); }
+
+    /* 阿瓦隆 5 轮圆盾 */
+    .quest-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+    .quest-orb { padding: 10px 6px; border-radius: 12px; border: 1.5px solid var(--card-border); background: var(--card-bg-2); text-align: center; }
+    .quest-orb.cur { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .quest-orb.pass { background: rgba(37,99,235,0.26); border-color: #3b82f6; color: #93c5fd; }
+    .quest-orb.fail { background: rgba(220,38,38,0.28); border-color: #ef4444; color: #fca5a5; }
+
+    /* 假面艺术家画布 */
+    .draw-board { width: 100%; max-width: 560px; aspect-ratio: 4 / 3; background: #faf7f0; border-radius: 14px; border: 2px solid var(--card-border-hover); display: block; margin: 10px auto; touch-action: none; }
+
+    .mark-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .mark-btn { padding: 8px 4px; border-radius: 9px; border: 1px solid var(--card-border); background: var(--card-bg-2); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
+    .mark-btn.active { border-color: var(--accent); background: var(--pill-bg); color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-left">
+      <a class="header-logo serif" href="/" style="text-decoration:none;">← 大厅</a>
+      <div class="header-room-pill" id="play-room-pill">未入房</div>
+    </div>
+    <div class="header-right">
+      <div class="role-switch" id="play-role-switch">
+        <button class="role-btn active" data-role="guest" type="button">手机</button>
+        <button class="role-btn" data-role="host" type="button">大屏</button>
+      </div>
+      <a class="icon-btn" href="/ledger/" style="text-decoration:none;display:inline-flex;align-items:center;">筹码</a>
+      <button class="icon-btn" id="play-qr-btn" type="button">扫码</button>
+    </div>
+  </header>
+
+  <main class="play-wrap" id="play-root"></main>
+
+  <div class="modal-backdrop" id="play-qr-modal" hidden>
+    <div class="modal-card">
+      <button class="modal-close" id="play-qr-close" type="button">✕</button>
+      <h2 class="serif" id="play-qr-title">扫码加入本局</h2>
+      <p class="modal-desc">好友微信或相机扫码直接进同房同局</p>
+      <div class="qr-box" id="play-qr-box"></div>
+      <div class="qr-url-row">
+        <code id="play-qr-url"></code>
+        <button class="btn btn-sm btn-gold" id="play-qr-copy" type="button">复制</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/qrcode.min.js"></script>
+  <script src="/hub-api/socket.io/socket.io.js"></script>
+  <script src="/play.js?v=110"></script>
+</body>
+</html>

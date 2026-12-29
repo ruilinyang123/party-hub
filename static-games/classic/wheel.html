@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>聚会惩罚大转盘 · PARTY HUB</title>
+  <style>
+    :root { --bg:#14090b; --panel:#201014; --gold:#e5c07b; --red:#c8232c; --text:#f7f1e6; --muted:#b8a399; --border:rgba(229,192,123,.28); }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:radial-gradient(circle at 50% 0%,rgba(200,35,44,.22),var(--bg) 58%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px; }
+    .wrap { width:100%; max-width:560px; display:flex; flex-direction:column; gap:14px; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; }
+    .back { color:var(--gold); text-decoration:none; font-size:13px; font-weight:700; padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel); }
+    .serif { font-family:"Songti SC",Georgia,serif; letter-spacing:.06em; }
+    .pills { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .pill { padding:8px; border-radius:9px; border:1px solid var(--border); background:var(--panel); color:var(--muted); font-size:12.5px; font-weight:700; cursor:pointer; }
+    .pill.active { background:var(--gold); color:#1a0b0c; border-color:transparent; }
+
+    .wheel-stage { position:relative; display:flex; justify-content:center; align-items:center; margin:6px 0; }
+    .pointer { position:absolute; top:-8px; left:50%; transform:translateX(-50%); width:0; height:0; border-left:14px solid transparent; border-right:14px solid transparent; border-top:26px solid var(--gold); filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)); z-index:5; }
+    canvas { width:min(340px, 86vw); height:min(340px, 86vw); border-radius:50%; box-shadow:0 18px 40px rgba(0,0,0,.6), 0 0 0 4px var(--gold); }
+    .result-box { text-align:center; padding:14px; border-radius:12px; background:var(--panel); border:1px solid var(--border); font-size:19px; font-weight:900; color:var(--gold); min-height:54px; }
+    .btn { width:100%; padding:15px; border-radius:13px; border:none; font-size:16px; font-weight:900; cursor:pointer; }
+    .btn-red { background:var(--red); color:#fff; border:1px solid rgba(229,192,123,.5); }
+    textarea { width:100%; min-height:76px; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--panel); color:var(--text); font-size:13px; resize:vertical; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back" href="/">← 返回大厅</a>
+      <span style="font-size:12px;color:var(--muted);">物理阻尼大转盘</span>
+    </div>
+
+    <div class="pills" id="tpl-pills">
+      <button class="pill active" data-tpl="punish" type="button">聚会惩罚</button>
+      <button class="pill" data-tpl="drink" type="button">干杯酒桌</button>
+      <button class="pill" data-tpl="decide" type="button">跨年抽签</button>
+    </div>
+
+    <div class="wheel-stage">
+      <div class="pointer"></div>
+      <canvas id="wheel" width="680" height="680"></canvas>
+    </div>
+
+    <div class="result-box serif" id="result-box">点击下方按钮旋转大转盘</div>
+    <button class="btn btn-red" id="btn-spin" type="button">🎡 开始旋转</button>
+
+    <div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">自定义转盘格（每行一项，改完自动生效）：</div>
+      <textarea id="items-input"></textarea>
+    </div>
+  </div>
+
+  <script>
+    const TEMPLATES = {
+      punish: ["真心话 1 次", "大冒险 1 次", "发 1 个小红包", "原地深蹲 10 个", "夸右手边 30 秒", "免罚幸运星", "清唱副歌 10 秒", "指定 1 人替罚"],
+      drink:  ["自己喝半杯", "全场干杯！", "指定 1 人陪喝", "左手边喝一口", "右手边喝一口", "安全过关", "喝水补充水分", "和下家碰杯"],
+      decide: ["火锅走起", "烤肉安排", "再来一局狼人杀", "再来一局谁是卧底", "休息 10 分钟", "拍照留念", "K 歌一首", "点夜宵外卖"]
+    };
+    const COLORS = ["#9e1f28", "#232a38", "#b9313b", "#1c3b6b", "#7a1c24", "#2c3445", "#c44536", "#1d4e89"];
+
+    const canvas = document.getElementById("wheel");
+    const ctx = canvas.getContext("2d");
+    const input = document.getElementById("items-input");
+    let items = [...TEMPLATES.punish];
+    let angle = 0, spinning = false;
+
+    function draw() {
+      const n = Math.max(2, items.length);
+      const r = canvas.width / 2;
+      const arc = (Math.PI * 2) / n;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < n; i++) {
+        const start = angle + i * arc - Math.PI / 2;
+        ctx.beginPath();
+        ctx.moveTo(r, r);
+        ctx.arc(r, r, r - 6, start, start + arc);
+        ctx.closePath();
+        ctx.fillStyle = COLORS[i % COLORS.length];
+        ctx.fill();
+        ctx.strokeStyle = "rgba(229,192,123,0.45)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(r, r);
+        ctx.rotate(start + arc / 2);
+        ctx.fillStyle = "#fff5e4";
+        ctx.font = "bold 26px 'PingFang SC','Microsoft YaHei',sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        const label = items[i].length > 8 ? items[i].slice(0, 8) + "…" : items[i];
+        ctx.fillText(label, r - 34, 0);
+        ctx.restore();
+      }
+
+      ctx.beginPath();
+      ctx.arc(r, r, 44, 0, Math.PI * 2);
+      ctx.fillStyle = "#180a0c";
+      ctx.fill();
+      ctx.strokeStyle = "#e5c07b";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
+
+    function spin() {
+      if (spinning || items.length < 2) return;
+      spinning = true;
+      document.getElementById("result-box").textContent = "旋转中...";
+      const startAngle = angle;
+      const delta = (6 + Math.random() * 5) * Math.PI * 2;
+      const duration = 4200;
+      const startTime = performance.now();
+
+      function frame(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        const ease = 1 - Math.pow(1 - t, 4);
+        angle = startAngle + delta * ease;
+        draw();
+        if (t < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          spinning = false;
+          const norm = (((-angle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          const idx = Math.floor(norm / ((Math.PI * 2) / items.length)) % items.length;
+          document.getElementById("result-box").textContent = "🎉 结果：" + items[idx];
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function loadTpl(key) {
+      items = [...TEMPLATES[key]];
+      input.value = items.join("\n");
+      draw();
+    }
+
+    input.oninput = () => {
+      const list = input.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      if (list.length >= 2) { items = list; draw(); }
+    };
+
+    document.getElementById("btn-spin").onclick = spin;
+    document.querySelectorAll("#tpl-pills .pill").forEach((p) => {
+      p.onclick = () => {
+        document.querySelectorAll("#tpl-pills .pill").forEach((x) => x.classList.remove("active"));
+        p.classList.add("active");
+        loadTpl(p.dataset.tpl);
+      };
+    });
+
+    loadTpl("punish");
+  </script>
+</body>
+</html>

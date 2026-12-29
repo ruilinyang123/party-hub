@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>定时炸弹传传乐 · PARTY HUB</title>
+  <style>
+    :root { --bg:#14090b; --panel:#201014; --gold:#e5c07b; --red:#d92632; --text:#f7f1e6; --muted:#b8a399; --border:rgba(229,192,123,.28); }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:radial-gradient(circle at 50% 0%,rgba(217,38,50,.24),var(--bg) 60%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px; -webkit-tap-highlight-color:transparent; }
+    .wrap { width:100%; max-width:520px; display:flex; flex-direction:column; gap:16px; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; }
+    .back { color:var(--gold); text-decoration:none; font-size:13px; font-weight:700; padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel); }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:22px; text-align:center; box-shadow:0 16px 36px rgba(0,0,0,.5); }
+    .serif { font-family:"Songti SC",Georgia,serif; letter-spacing:.06em; }
+    .prompt-box { min-height:110px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:16px; border-radius:14px; background:rgba(0,0,0,.32); border:1px solid var(--border); margin:16px 0; }
+    .prompt-kicker { font-size:11px; color:var(--gold); letter-spacing:.14em; margin-bottom:6px; }
+    .prompt-text { font-size:24px; font-weight:900; line-height:1.35; }
+    .bomb-orb { width:148px; height:148px; border-radius:50%; margin:12px auto; display:flex; flex-direction:column; align-items:center; justify-content:center; background:radial-gradient(circle at 35% 30%,#3d1b20,#16090b 75%); border:3px solid var(--gold); font-size:48px; position:relative; transition:transform .15s; }
+    .bomb-orb.ticking { border-color:var(--red); box-shadow:0 0 32px rgba(217,38,50,.55); animation:pulse var(--pulse-speed, .8s) infinite; }
+    .bomb-orb.boom { background:radial-gradient(circle,#ff5c5c,#8f0f17); border-color:#fff; transform:scale(1.12); box-shadow:0 0 60px rgba(255,60,60,.9); }
+    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.07)} }
+    .btn { width:100%; padding:16px; border-radius:14px; border:none; font-size:17px; font-weight:900; cursor:pointer; transition:transform .12s; }
+    .btn:active { transform:scale(.97); }
+    .btn-red { background:var(--red); color:#fff; border:1px solid rgba(229,192,123,.5); }
+    .btn-gold { background:var(--gold); color:#1b0b0c; }
+    .btn-ghost { background:rgba(255,255,255,.06); color:var(--text); border:1px solid var(--border); padding:10px; font-size:13px; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .mode-pills { display:flex; gap:8px; justify-content:center; margin-top:10px; }
+    .pill { padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:transparent; color:var(--muted); font-size:12px; font-weight:700; cursor:pointer; }
+    .pill.active { background:var(--gold); color:#1b0b0c; border-color:transparent; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back" href="/">← 返回大厅</a>
+      <span style="font-size:12px;color:var(--muted);">定时炸弹 · 3~8+ 人热场</span>
+    </div>
+
+    <div class="card">
+      <h1 class="serif" style="font-size:24px;">定时炸弹传传乐</h1>
+      <p style="font-size:13px;color:var(--muted);margin-top:4px;">说出 1 个符合题目的答案，立刻把手机传给下一个人！炸弹在谁手里炸开谁受罚</p>
+
+      <div class="mode-pills" id="speed-pills">
+        <button class="pill" data-min="12" data-max="25" type="button">极速局 (12~25s)</button>
+        <button class="pill active" data-min="18" data-max="42" type="button">标准局 (18~42s)</button>
+        <button class="pill" data-min="30" data-max="60" type="button">加长局 (30~60s)</button>
+      </div>
+
+      <div class="bomb-orb" id="bomb-orb">
+        <span id="bomb-emoji">💣</span>
+        <span id="bomb-sub" style="font-size:12px;color:var(--gold);font-weight:800;margin-top:2px;">待引爆</span>
+      </div>
+
+      <div class="prompt-box">
+        <div class="prompt-kicker" id="prompt-kicker">ROUND PROMPT</div>
+        <div class="prompt-text serif" id="prompt-text">点击下方按钮随机出题并引爆炸弹</div>
+      </div>
+
+      <button class="btn btn-red" id="btn-main" type="button">🔥 引爆炸弹 · 开始传！</button>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn btn-ghost" id="btn-skip" type="button">换一道题目</button>
+        <button class="btn btn-ghost" id="btn-stop" type="button">紧急拆弹 / 重置</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PROMPTS = [
+      "说出一个火锅必点配菜", "说出一个带数字的四字成语", "说出一个中国省份或直辖市",
+      "说出一个知名动漫角色", "说出一个奶茶品牌或配料", "说出一个周杰伦的歌名",
+      "说出一个可以在卧室找到的物品", "说出一个红色系的水果或食物", "说出一个球类运动",
+      "说出一个漫威或DC超级英雄", "说出一个世界知名旅游城市", "说出一个夜宵摊常见美食",
+      "说出一个带「水」字偏旁的字/词", "说出一个小时候玩过的游戏", "说出一个手机里装的 App",
+      "说出一个经典电影名字", "说出一个动物园里能看到的动物", "说出一个历史名人",
+      "说出一个汽车品牌", "说出一个让人瞬间破防的借口", "说出一个过年必做的事",
+      "说出一个去海边会带的东西", "说出一个三字明星名字", "说出一个中式早餐食物",
+      "说出一个超市零食区常见零食", "说出一个带有颜色的词语", "说出一个乐器名称",
+      "说出一个三国演义人物", "说出一个形容词（夸人用）", "说出一个旅行必带物品",
+      "说出一个甜品名称", "说出一个经典童话或神话人物", "说出一个常见蔬菜",
+      "说出一个冬天保暖神器", "说出一个电竞或主机游戏名", "说出一个让人尴尬的瞬间"
+    ];
+
+    let minSec = 18, maxSec = 42, running = false, endTime = 0, totalMs = 0, tickTimer = null, audioCtx = null, passCount = 0;
+
+    function beep(freq, dur, vol = 0.22) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + dur);
+      } catch {}
+    }
+
+    function boomSound() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const len = audioCtx.sampleRate * 0.7;
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        const flt = audioCtx.createBiquadFilter();
+        flt.type = "lowpass"; flt.frequency.value = 320;
+        src.connect(flt); flt.connect(audioCtx.destination);
+        src.start();
+        if (navigator.vibrate) navigator.vibrate([200, 80, 300]);
+      } catch {}
+    }
+
+    function pickPrompt() {
+      document.getElementById("prompt-text").textContent = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+    }
+
+    function scheduleTick() {
+      if (!running) return;
+      const rem = endTime - Date.now();
+      if (rem <= 0) {
+        running = false;
+        const orb = document.getElementById("bomb-orb");
+        orb.className = "bomb-orb boom";
+        document.getElementById("bomb-emoji").textContent = "💥";
+        document.getElementById("bomb-sub").textContent = "BOOM！你中招了";
+        document.getElementById("prompt-kicker").textContent = `已传递 ${passCount} 次 · 炸弹引爆！`;
+        document.getElementById("btn-main").textContent = "🔥 再来一轮";
+        document.getElementById("btn-main").className = "btn btn-gold";
+        boomSound();
+        return;
+      }
+      const ratio = rem / totalMs;
+      const interval = Math.max(140, Math.floor(150 + ratio * 720));
+      document.getElementById("bomb-orb").style.setProperty("--pulse-speed", (interval / 1000) + "s");
+      beep(ratio < 0.28 ? 980 : 620, 0.06, ratio < 0.28 ? 0.3 : 0.18);
+      tickTimer = setTimeout(scheduleTick, interval);
+    }
+
+    function startBomb() {
+      clearTimeout(tickTimer);
+      pickPrompt();
+      passCount = 0;
+      const sec = minSec + Math.random() * (maxSec - minSec);
+      totalMs = sec * 1000;
+      endTime = Date.now() + totalMs;
+      running = true;
+      const orb = document.getElementById("bomb-orb");
+      orb.className = "bomb-orb ticking";
+      document.getElementById("bomb-emoji").textContent = "💣";
+      document.getElementById("bomb-sub").textContent = "滴答滴答...";
+      document.getElementById("prompt-kicker").textContent = "答完立刻传给下一个人！";
+      document.getElementById("btn-main").textContent = "✅ 答完了 · 传给下一位（+1）";
+      document.getElementById("btn-main").className = "btn btn-red";
+      scheduleTick();
+    }
+
+    function stopBomb() {
+      clearTimeout(tickTimer);
+      running = false;
+      document.getElementById("bomb-orb").className = "bomb-orb";
+      document.getElementById("bomb-emoji").textContent = "💣";
+      document.getElementById("bomb-sub").textContent = "已拆弹";
+      document.getElementById("btn-main").textContent = "🔥 引爆炸弹 · 开始传！";
+      document.getElementById("btn-main").className = "btn btn-red";
+    }
+
+    document.getElementById("btn-main").onclick = () => {
+      if (!running) startBomb();
+      else {
+        passCount++;
+        document.getElementById("prompt-kicker").textContent = `已传递 ${passCount} 次 · 快传给下一个人！`;
+        beep(840, 0.05, 0.15);
+      }
+    };
+    document.getElementById("btn-skip").onclick = pickPrompt;
+    document.getElementById("btn-stop").onclick = stopBomb;
+    document.querySelectorAll("#speed-pills .pill").forEach((p) => {
+      p.onclick = () => {
+        document.querySelectorAll("#speed-pills .pill").forEach((x) => x.classList.remove("active"));
+        p.classList.add("active");
+        minSec = Number(p.dataset.min); maxSec = Number(p.dataset.max);
+      };
+    });
+  </script>
+</body>
+</html>

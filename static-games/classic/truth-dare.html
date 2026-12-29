@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>真心话大冒险 · 3D 抽牌版</title>
+  <style>
+    :root { --bg:#14090b; --panel:#201014; --gold:#e5c07b; --red:#c8232c; --blue:#2563eb; --text:#f7f1e6; --muted:#b8a399; --border:rgba(229,192,123,.28); }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:radial-gradient(circle at 50% 0%,rgba(200,35,44,.22),var(--bg) 58%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px; }
+    .wrap { width:100%; max-width:520px; display:flex; flex-direction:column; gap:14px; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; }
+    .back { color:var(--gold); text-decoration:none; font-size:13px; font-weight:700; padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel); }
+    .serif { font-family:"Songti SC",Georgia,serif; letter-spacing:.06em; }
+    .pills { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .pill { padding:9px; border-radius:10px; border:1px solid var(--border); background:var(--panel); color:var(--muted); font-size:13px; font-weight:700; cursor:pointer; }
+    .pill.active { background:var(--gold); color:#1a0b0c; border-color:transparent; }
+
+    .scene { width:290px; height:390px; perspective:1200px; margin:6px auto; cursor:pointer; }
+    .card { width:100%; height:100%; position:relative; transform-style:preserve-3d; transition:transform .65s cubic-bezier(.22,1,.36,1); border-radius:20px; box-shadow:0 22px 44px rgba(0,0,0,.55); }
+    .card.flipped { transform:rotateY(180deg); }
+    .face { position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:20px; border:1.5px solid rgba(229,192,123,.55); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:26px; text-align:center; }
+    .front { background:radial-gradient(circle at 50% 40%,rgba(229,192,123,.14),#1c0d10 70%); }
+    .front::before { content:""; position:absolute; inset:11px; border:1px solid rgba(229,192,123,.3); border-radius:14px; pointer-events:none; }
+    .back { transform:rotateY(180deg); background:#f5efe2; color:#201812; justify-content:space-between; box-shadow:inset 0 0 0 10px #f5efe2, inset 0 0 0 11.5px rgba(139,98,48,.42); }
+    .tag { font-size:12px; font-weight:900; letter-spacing:.18em; padding:4px 12px; border-radius:4px; border:2px solid; }
+    .tag.truth { color:#1d4ed8; border-color:#1d4ed8; }
+    .tag.dare { color:#b91c1c; border-color:#b91c1c; }
+    .q-text { font-size:22px; font-weight:800; line-height:1.55; }
+
+    .btn-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .btn { padding:14px; border-radius:12px; border:none; font-size:15px; font-weight:800; cursor:pointer; }
+    .btn-truth { background:#1d4ed8; color:#fff; }
+    .btn-dare { background:var(--red); color:#fff; }
+    .btn-rand { width:100%; background:var(--gold); color:#1a0b0c; }
+    .custom-row { display:flex; gap:8px; }
+    .inp { flex:1; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--panel); color:var(--text); font-size:13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back" href="/">← 返回大厅</a>
+      <span style="font-size:12px;color:var(--muted);">真心话大冒险 · 3D 抽牌</span>
+    </div>
+
+    <div class="pills" id="level-pills">
+      <button class="pill active" data-lvl="mild" type="button">温和破冰</button>
+      <button class="pill" data-lvl="newyear" type="button">跨年走心</button>
+      <button class="pill" data-lvl="spicy" type="button">欢乐高能</button>
+    </div>
+
+    <div class="scene" id="card-scene">
+      <div class="card" id="flip-card">
+        <div class="face front">
+          <div style="font-size:12px;color:var(--gold);letter-spacing:.2em;margin-bottom:10px;">TRUTH OR DARE</div>
+          <div class="serif" style="font-size:28px;font-weight:900;">点击抽牌</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:10px;">选择下方真心话 / 大冒险，或直接点牌随机抽</div>
+        </div>
+        <div class="face back">
+          <div class="tag truth" id="card-tag">TRUTH · 真心话</div>
+          <div class="q-text serif" id="card-text">点击下方按钮抽一张牌</div>
+          <div style="font-size:12px;color:#7a6a58;">完成后再点按钮抽下一张</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-truth" id="btn-truth" type="button">抽「真心话」</button>
+      <button class="btn btn-dare" id="btn-dare" type="button">抽「大冒险」</button>
+    </div>
+    <button class="btn btn-rand" id="btn-rand" type="button">🎲 随机盲抽一张</button>
+
+    <div class="custom-row">
+      <input class="inp" id="custom-q" placeholder="现场临时加一道题（加入当前档位）..." maxlength="60" />
+      <button class="btn" id="btn-add" style="padding:10px 14px;background:var(--panel);color:var(--gold);border:1px solid var(--border);font-size:13px;" type="button">加题</button>
+    </div>
+  </div>
+
+  <script>
+    const DECK = {
+      mild: {
+        truth: [
+          "你手机相册里最后一张照片是什么？（只描述或展示）",
+          "今年买过最值的一件东西和最亏的一件东西分别是什么？",
+          "在场谁的第一印象和现在反差最大？",
+          "你最拿手的一道菜或最离谱的一次做饭经历是什么？",
+          "如果立刻给你三天带薪假和免费机票，你最想去哪？",
+          "你最近单曲循环最多的一首歌是什么？"
+        ],
+        dare: [
+          "用方言（或播音腔）深情朗读你最近发的一条朋友圈/消息",
+          "站起来原地转 3 圈，然后单脚站立坚持 10 秒",
+          "模仿在场任意一位朋友的招牌动作或口头禅，让大家猜是谁",
+          "用表情包的方式在 10 秒内做出 3 个连拍鬼脸",
+          "给右手边的朋友认真夸奖 30 秒，不能卡壳"
+        ]
+      },
+      newyear: {
+        truth: [
+          "今年哪一个瞬间让你觉得「活着真不错」？",
+          "今年你最想感谢在场的哪位朋友，因为什么小事？",
+          "如果能给今年 1 月 1 日的自己发一条 10 字以内短信，你会发什么？",
+          "新的一年，你最想戒掉的一个习惯是什么？",
+          "今年你偷偷克服过什么别人不知道的困难？",
+          "你今年最遗憾没做成的一件事是什么？"
+        ],
+        dare: [
+          "举杯向在场所有人说一段 15 秒的新年祝词（不能带「祝大家」三个字）",
+          "闭眼盲画一张「2027 年的自己」，画完大家点评",
+          "和左手边朋友一起比一个最夸张的新年合照姿势并拍下来",
+          "大声说出你 2027 年最疯狂的一个愿望，全员鼓掌见证"
+        ]
+      },
+      spicy: {
+        truth: [
+          "你做过最社死、现在想起来脚趾还能抠出三室一厅的事是什么？",
+          "如果必须和在场一人流落荒岛，你选谁？最不想选谁？",
+          "说出你微信里最离谱的一个群名或备注名",
+          "你曾经为了逃避上班/上课编过最离谱的请假理由是什么？",
+          "在场谁最容易在狼人杀里第一个被首刀/首推？为什么？"
+        ],
+        dare: [
+          "打开微信给列表第 3 个好友发一句「在吗，突然觉得你挺帅/挺美的」（3分钟后可撤回）",
+          "用夹子音/霸总音说出「今晚的消费由在座各位买单」",
+          "现场清唱一首副歌 10 秒，唱不出来就喝一口饮料",
+          "接下来 3 分钟内，说话必须每句结尾带一个「喵」或「哒」",
+          "和右手边朋友石头剪刀布，输的人做 10 个深蹲"
+        ]
+      }
+    };
+
+    let level = "mild";
+    const card = document.getElementById("flip-card");
+
+    function draw(type) {
+      const actual = type === "rand" ? (Math.random() < 0.5 ? "truth" : "dare") : type;
+      const pool = DECK[level][actual];
+      const text = pool[Math.floor(Math.random() * pool.length)];
+
+      card.classList.remove("flipped");
+      setTimeout(() => {
+        const tag = document.getElementById("card-tag");
+        tag.className = "tag " + actual;
+        tag.textContent = actual === "truth" ? "TRUTH · 真心话" : "DARE · 大冒险";
+        document.getElementById("card-text").textContent = text;
+        card.classList.add("flipped");
+      }, 180);
+    }
+
+    document.getElementById("btn-truth").onclick = () => draw("truth");
+    document.getElementById("btn-dare").onclick = () => draw("dare");
+    document.getElementById("btn-rand").onclick = () => draw("rand");
+    document.getElementById("card-scene").onclick = () => draw("rand");
+
+    document.querySelectorAll("#level-pills .pill").forEach((p) => {
+      p.onclick = () => {
+        document.querySelectorAll("#level-pills .pill").forEach((x) => x.classList.remove("active"));
+        p.classList.add("active");
+        level = p.dataset.lvl;
+      };
+    });
+
+    document.getElementById("btn-add").onclick = () => {
+      const inp = document.getElementById("custom-q");
+      const v = inp.value.trim();
+      if (!v) return;
+      DECK[level].truth.push(v);
+      DECK[level].dare.push(v);
+      inp.value = "";
+      alert("已加入当前档位牌库！");
+    };
+  </script>
+</body>
+</html>
