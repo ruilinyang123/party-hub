@@ -27,6 +27,7 @@ AVALON_ROLE_NAMES = {
 }
 WW_ROLE_NAMES = {"wolf": "狼人", "seer": "预言家", "witch": "女巫", "guard": "守卫", "hunter": "猎人", "villager": "村民"}
 WW_GODS = {"seer", "witch", "guard", "hunter"}
+ONUW_ROLE_NAMES = {"wolf": "狼人", "seer": "预言家", "robber": "强盗", "troublemaker": "捣蛋鬼", "insomniac": "失眠者", "villager": "村民"}
 
 
 HOLDEM_SUITS = ["♠", "♥", "♣", "♦"]
@@ -74,8 +75,9 @@ def _eval5(cards):
         cat = 1
     else:
         cat, tie = 0, ranks
+    padded = (tie + [0, 0, 0, 0, 0])[:5]
     score = 0
-    for v in [cat] + tie:
+    for v in [cat] + padded:
         score = score * 16 + v
     return {"cat": cat, "name": HAND_NAMES[cat], "score": score}
 
@@ -368,6 +370,23 @@ def start_game(room, game_type, options=None):
         }
         return room["activeGame"]
 
+    if game_type == "onuw":
+        if n < 3 or n > 8:
+            raise ValueError("一夜终极狼人（极速版）需要 3~8 名真人玩家")
+        base = ["wolf", "wolf", "seer", "robber", "troublemaker", "insomniac"]
+        while len(base) < n + 3:
+            base.append("villager")
+        deck = list(base[: n + 3])
+        random.shuffle(deck)
+        init_r = {p["id"]: deck[i] for i, p in enumerate(players)}
+        room["activeGame"] = {
+            "id": secrets.token_hex(4), "type": "onuw", "version": 1, "phase": "night",
+            "order": [p["id"] for p in players], "initialRoles": dict(init_r), "finalRoles": dict(init_r),
+            "centerCards": deck[n : n + 3], "actedIds": [], "privateLogs": {}, "votes": {},
+            "eliminatedIds": [], "winner": None, "winReason": "",
+        }
+        return room["activeGame"]
+
     if game_type == "holdem":
         if n < 2 or n > 8:
             raise ValueError("德州扑克需要 2~8 名真人玩家")
@@ -559,8 +578,12 @@ def handle_action(room, actor, payload):
             tid = payload.get("targetId")
             old = g["words"][tid]
             g["strikes"][tid] = g["strikes"].get(tid, 0) + 1
-            g["words"][tid] = TABOO_WORDS[g["usedIndex"] % len(TABOO_WORDS)]
+            nxt_w = TABOO_WORDS[g["usedIndex"] % len(TABOO_WORDS)]
             g["usedIndex"] += 1
+            if nxt_w == old:
+                nxt_w = TABOO_WORDS[g["usedIndex"] % len(TABOO_WORDS)]
+                g["usedIndex"] += 1
+            g["words"][tid] = nxt_w
             g["logs"].insert(0, {"targetName": room["players"][tid]["name"], "catcherName": actor["name"], "oldWord": old, "at": int(time.time() * 1000)})
         elif act == "reroll_all":
             pool = list(TABOO_WORDS)
@@ -598,6 +621,9 @@ def handle_action(room, actor, payload):
 
     elif gt == "fakeartist":
         if act == "stroke" and g["phase"] == "draw":
+            current_drawer = g["order"][g["turnIdx"] % len(g["order"])]
+            if actor["id"] != current_drawer:
+                raise ValueError("还没轮到你画这一笔")
             g["strokes"].append({"playerId": actor["id"], "playerName": actor["name"], "color": g["colors"].get(actor["id"], "#111"), "points": payload.get("points") or []})
             g["turnIdx"] += 1
             if g["turnIdx"] >= g["totalTurns"]:
@@ -608,6 +634,66 @@ def handle_action(room, actor, payload):
                 _fa_resolve(g)
         elif act == "force_reveal" and g["phase"] == "vote":
             _fa_resolve(g)
+
+    elif gt == "onuw":
+        if act == "night_act" and g["phase"] == "night":
+            if actor["id"] not in g["actedIds"]:
+                my_init = g["initialRoles"][actor["id"]]
+                logs = []
+                if my_init == "wolf":
+                    mates = [pid for pid in g["order"] if pid != actor["id"] and g["initialRoles"][pid] == "wolf"]
+                    if mates:
+                        logs.append("狼队友：" + "、".join(f'{room["players"][pid].get("seat")}号{room["players"][pid]["name"]}' for pid in mates))
+                    elif payload.get("centerIdx") is not None:
+                        ci = max(0, min(2, int(payload.get("centerIdx") or 0)))
+                        logs.append(f'你是独狼！偷看中央第 {ci + 1} 张底牌：{ONUW_ROLE_NAMES[g["centerCards"][ci]]}')
+                    else:
+                        logs.append("你是场上唯一狼人！")
+                elif my_init == "seer":
+                    if payload.get("mode") == "center":
+                        i1, i2 = max(0, min(2, int(payload.get("c1", 0)))), max(0, min(2, int(payload.get("c2", 1))))
+                        logs.append(f'查验中央牌：第{i1+1}张【{ONUW_ROLE_NAMES[g["centerCards"][i1]]}】、第{i2+1}张【{ONUW_ROLE_NAMES[g["centerCards"][i2]]}】')
+                    else:
+                        tid = payload.get("targetId")
+                        if tid in g["finalRoles"]:
+                            tp = room["players"][tid]
+                            logs.append(f'查验 {tp.get("seat")}号{tp["name"]}：当前身份【{ONUW_ROLE_NAMES[g["finalRoles"][tid]]}】')
+                elif my_init == "robber":
+                    tid = payload.get("targetId")
+                    if tid and tid != actor["id"] and tid in g["finalRoles"]:
+                        g["finalRoles"][actor["id"]], g["finalRoles"][tid] = g["finalRoles"][tid], g["finalRoles"][actor["id"]]
+                        tp = room["players"][tid]
+                        logs.append(f'你与 {tp.get("seat")}号{tp["name"]} 互换底牌，你的新身份是【{ONUW_ROLE_NAMES[g["finalRoles"][actor["id"]]]}】')
+                    else:
+                        logs.append("你选择不交换底牌。")
+                elif my_init == "troublemaker":
+                    t1, t2 = payload.get("target1"), payload.get("target2")
+                    if t1 and t2 and t1 != t2 and actor["id"] not in (t1, t2) and t1 in g["finalRoles"] and t2 in g["finalRoles"]:
+                        g["finalRoles"][t1], g["finalRoles"][t2] = g["finalRoles"][t2], g["finalRoles"][t1]
+                        logs.append(f'你秘密互换了 {room["players"][t1].get("seat")}号 与 {room["players"][t2].get("seat")}号 的底牌！')
+                    else:
+                        logs.append("你选择不捣乱。")
+                elif my_init == "insomniac":
+                    logs.append(f'天亮前查看底牌：你的最终身份是【{ONUW_ROLE_NAMES[g["finalRoles"][actor["id"]]]}】')
+                else:
+                    logs.append("你是村民，安心等待天亮讨论！")
+                g["privateLogs"][actor["id"]] = logs
+                g["actedIds"].append(actor["id"])
+                if len(g["actedIds"]) >= len(g["order"]):
+                    g["phase"] = "discuss"
+        elif act == "to_discuss" and g["phase"] == "night":
+            g["phase"] = "discuss"
+        elif act == "to_vote" and g["phase"] == "discuss":
+            g["phase"], g["votes"] = "vote", {}
+        elif act == "vote" and g["phase"] == "vote":
+            tid = payload.get("targetId")
+            if tid not in g["order"] or tid == actor["id"]:
+                raise ValueError("请投票给其他玩家")
+            g["votes"][actor["id"]] = tid
+            if len(g["votes"]) >= len(g["order"]):
+                _onuw_resolve(g)
+        elif act == "force_reveal" and g["phase"] == "vote":
+            _onuw_resolve(g)
 
     elif gt == "holdem":
         if act == "next_hand" and g["phase"] == "showdown":
@@ -657,6 +743,25 @@ def handle_action(room, actor, payload):
 
     g["version"] += 1
     return g
+
+
+def _onuw_resolve(g):
+    counts = {}
+    for tid in g["votes"].values():
+        counts[tid] = counts.get(tid, 0) + 1
+    max_v = max(counts.values()) if counts else 0
+    elim = [pid for pid, c in counts.items() if c == max_v] if max_v >= 2 else []
+    g["eliminatedIds"] = elim
+    any_wolf = any(g["finalRoles"][pid] == "wolf" for pid in g["order"])
+    wolf_dead = any(g["finalRoles"][pid] == "wolf" for pid in elim)
+    if not any_wolf:
+        g["winner"] = "good" if not elim else "wolf"
+        g["winReason"] = "全场无狼且全员平票无人出局，好人胜！" if not elim else "全场无狼但误投好人，失败！"
+    elif wolf_dead:
+        g["winner"], g["winReason"] = "good", "精准投出狼人！好人阵营极速获胜！"
+    else:
+        g["winner"], g["winReason"] = "wolf", "狼人成功躲过放逐！狼人阵营获胜！"
+    g["phase"] = "ended"
 
 
 def _uc_resolve(room, g):
@@ -798,6 +903,20 @@ def serialize_game(room, viewer_id, is_screen=False):
             "votedIds": list(g["votes"].keys()), "myVote": g["votes"].get(viewer) if viewer else None,
             "winner": g["winner"], "revealAll": {"word": g["word"], "fakerId": g["fakerId"], "votes": g["votes"]} if ended else None,
         }
+    if gt == "onuw":
+        ended = g["phase"] == "ended"
+        my_init = g["initialRoles"].get(viewer) if viewer else None
+        mates = [pid for pid in g["order"] if pid != viewer and g["initialRoles"][pid] == "wolf"] if my_init == "wolf" else []
+        return {
+            "id": g["id"], "type": gt, "version": g["version"], "phase": g["phase"], "players": players,
+            "actedIds": g["actedIds"], "myInitialRole": my_init,
+            "myInitialRoleName": ONUW_ROLE_NAMES.get(my_init) if my_init else None,
+            "wolfMates": mates, "myLogs": g["privateLogs"].get(viewer, []) if viewer else [],
+            "votedIds": list(g["votes"].keys()), "myVote": g["votes"].get(viewer) if viewer else None,
+            "eliminatedIds": g["eliminatedIds"], "winner": g["winner"], "winReason": g["winReason"],
+            "revealAll": {"initialRoles": g["initialRoles"], "finalRoles": g["finalRoles"], "centerCards": g["centerCards"], "roleNames": ONUW_ROLE_NAMES, "votes": g["votes"]} if ended else None,
+        }
+
     if gt == "holdem":
         sd = g["phase"] == "showdown"
         cur_id = None if sd else g["order"][g["turnIdx"]]

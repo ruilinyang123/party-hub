@@ -775,6 +775,27 @@ app.patch("/api/rooms/:code/seat", (req, res) => {
   res.json({ room: serializeRoom(room) });
 });
 
+// 13.5 移除玩家（房主可踢任意人/机器人，普通玩家可移除自己）
+app.delete("/api/rooms/:code/players/:playerId", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.body?.token;
+  const actor = findPlayerByToken(room, token);
+  if (!actor) return res.status(401).json({ error: "请先加入房间" });
+
+  const pid = req.params.playerId;
+  if (!room.players[pid]) return res.status(404).json({ error: "玩家不存在" });
+  if (pid === room.hostPlayerId) return res.status(400).json({ error: "不能移除房主本人" });
+  if (actor.id !== room.hostPlayerId && actor.id !== pid) {
+    return res.status(403).json({ error: "只有房主可以移除其他玩家" });
+  }
+  delete room.players[pid];
+  saveStore();
+  broadcastRoom(room);
+  io.to(`room:${room.code}`).emit("gamePing", { code: room.code, version: Date.now() });
+  res.json({ room: serializeRoom(room) });
+});
+
 // 14. 获取当前联机游戏（严格按身份裁剪，大屏加 ?view=screen）
 app.get("/api/rooms/:code/game", (req, res) => {
   const room = store.rooms[String(req.params.code || "").trim()];

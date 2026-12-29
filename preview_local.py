@@ -339,6 +339,31 @@ def _bot_step(room):
                     pge.handle_action(room, bot, {"action": "assassinate", "targetId": random.choice(cands)})
                     progressed = True
 
+        elif gt == "onuw":
+            ph = g["phase"]
+            if ph == "night":
+                for b in bots:
+                    if b["id"] not in g["actedIds"]:
+                        others = [pid for pid in g["order"] if pid != b["id"]]
+                        r = g["initialRoles"][b["id"]]
+                        if r == "robber" and others:
+                            pge.handle_action(room, b, {"action": "night_act", "targetId": random.choice(others)})
+                        elif r == "troublemaker" and len(others) >= 2:
+                            t1, t2 = random.sample(others, 2)
+                            pge.handle_action(room, b, {"action": "night_act", "target1": t1, "target2": t2})
+                        elif r == "seer":
+                            pge.handle_action(room, b, {"action": "night_act", "mode": "center", "c1": 0, "c2": 1})
+                        else:
+                            pge.handle_action(room, b, {"action": "night_act", "centerIdx": 0})
+                        progressed = True
+            elif ph == "vote":
+                for b in bots:
+                    if b["id"] not in g["votes"]:
+                        others = [pid for pid in g["order"] if pid != b["id"]]
+                        if others:
+                            pge.handle_action(room, b, {"action": "vote", "targetId": random.choice(others)})
+                            progressed = True
+
         elif gt == "holdem":
             if g["phase"] != "showdown":
                 cid = g["order"][g["turnIdx"]]
@@ -633,10 +658,39 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                     real_ps.append(p)
                 return self._send_json(200, {"room": _serialize_room(room)})
 
+            if action == "bots" and len(parts) == 6 and parts[5] == "clear":
+                for pid in list(room["players"].keys()):
+                    if room["players"][pid].get("isBot"):
+                        del room["players"][pid]
+                return self._send_json(200, {"room": _serialize_room(room)})
+
             if action == "bots" and len(parts) == 6 and parts[5] == "step":
                 _bot_step(room)
                 return self._send_json(200, {"game": pge.serialize_game(room, actor["id"], False)})
 
+        self._send_json(404, {"error": "Not Found"})
+
+    def do_DELETE(self):
+        clean = urllib.parse.urlsplit(self.path).path
+        parts = [p for p in clean.split("/") if p]
+        # ['hub-api', 'api', 'rooms', code, 'players', playerId]
+        if len(parts) == 6 and parts[:3] == ["hub-api", "api", "rooms"] and parts[4] == "players":
+            code, pid = parts[3], parts[5]
+            room = STORE["rooms"].get(code)
+            if not room:
+                return self._send_json(404, {"error": "房间不存在"})
+            actor = _find_by_token(room, self.headers.get("X-Player-Token"))
+            if not actor:
+                return self._send_json(401, {"error": "请先加入房间"})
+            if pid not in room["players"]:
+                return self._send_json(404, {"error": "玩家不存在"})
+            if pid == room["hostPlayerId"]:
+                return self._send_json(400, {"error": "不能移除房主本人"})
+            if actor["id"] != room["hostPlayerId"] and actor["id"] != pid:
+                return self._send_json(403, {"error": "只有房主可以移除其他玩家"})
+            del room["players"][pid]
+            _save_store()
+            return self._send_json(200, {"room": _serialize_room(room)})
         self._send_json(404, {"error": "Not Found"})
 
     def do_PATCH(self):

@@ -6,6 +6,7 @@
 
   const GAME_META = {
     werewolf:   { name: "狼人杀（联机版）", min: 4, art: "/assets/cards/werewolf-king.jpg", tip: "4~10 人 · 6人默认2狼+预+女巫+2民 · 大屏引导+手机大按钮" },
+    onuw:       { name: "极速一夜狼人（联机版）", min: 3, art: "/assets/cards/werewolf-witch.jpg", tip: "3~8 人 · 5分钟一局零淘汰 · 强盗/捣蛋鬼/预言家/失眠者" },
     undercover: { name: "谁是卧底（联机版）", min: 3, art: "/assets/cards/undercover.jpg", tip: "3~10 人 · 3D 翻牌看词 · 大按钮投票" },
     avalon:     { name: "阿瓦隆（联机版）", min: 5, art: "/assets/cards/avalon-cover.jpg", tip: "5~10 人 · 6人黄金局 · 专属视野与终局刺杀" },
     holdem:     { name: "德州扑克（联机版）", min: 2, art: "/assets/cards/holdem.jpg", tip: "2~8 人 · 大屏发公共牌 · 手机按住偷看底牌 · 自动比牌" },
@@ -199,6 +200,7 @@
 
     const g = state.game;
     if (g.type === "werewolf") renderWerewolf(root, g, me);
+    else if (g.type === "onuw") renderOnuw(root, g, me);
     else if (g.type === "undercover") renderUndercover(root, g, me);
     else if (g.type === "avalon") renderAvalon(root, g, me);
     else if (g.type === "holdem") renderHoldem(root, g, me);
@@ -276,25 +278,36 @@
           <div class="play-desc">${esc(meta.tip)}（点击座位号可对齐现实顺时针位置）</div>
         </div>
         <div class="rw-row" style="flex-direction:column;align-items:flex-end;">
-          ${state.isLocalPreview ? `<button class="btn btn-sm btn-gold" id="btn-fill-bots" type="button">🤖 一键补满 6 人机器人</button>` : ""}
-          <button class="btn btn-sm btn-gold" id="btn-invite-play" type="button">📱 扫码拉人</button>
-          <button class="btn btn-sm" id="btn-shuffle-seat" type="button">🎲 打乱座位</button>
+          ${state.isLocalPreview ? `
+            <div class="rw-row">
+              <button class="btn btn-sm btn-gold" id="btn-add-1-bot" type="button">🤖 +1 机器人</button>
+              <button class="btn btn-sm btn-gold" id="btn-fill-bots" type="button">补满 6 人</button>
+              <button class="btn btn-sm" id="btn-clear-bots" type="button">清空机器人</button>
+            </div>
+          ` : ""}
+          <div class="rw-row">
+            <button class="btn btn-sm btn-gold" id="btn-invite-play" type="button">📱 扫码拉人</button>
+            <button class="btn btn-sm" id="btn-shuffle-seat" type="button">🎲 打乱座位</button>
+          </div>
         </div>
       </div>
 
       ${state.error ? `<div class="rw-alert">${esc(state.error)}</div>` : ""}
 
       <div class="rw-panel">
-        <h3><span>圆桌顺时针座位（已入座 ${realPlayers.length} 人，至少需 ${meta.min} 人）</span></h3>
+        <h3><span>圆桌顺时针座位（已入座 ${realPlayers.length} 人，本游戏至少需 ${meta.min} 人）</span></h3>
         <div class="seat-grid">
           ${realPlayers.map((p) => `
-            <button class="seat-btn ${p.id === me.id ? "sel" : ""}" data-seat="${p.seat}" type="button">
+            <div class="seat-btn ${p.id === me.id ? "sel" : ""}" data-seat="${p.seat}" style="cursor:pointer;">
               <div class="seat-top">
                 <span class="seat-no">${p.seat} 号位</span>
-                ${p.id === me.id ? `<span class="tag-pill tag-good">我</span>` : `<span class="tag-pill">点此换座</span>`}
+                <div class="rw-row" style="gap:4px;">
+                  ${p.id === me.id ? `<span class="tag-pill tag-good">我</span>` : `<span class="tag-pill">换座</span>`}
+                  ${me.isHost && p.id !== me.id ? `<button class="btn btn-sm btn-kick" data-kick="${p.id}" type="button" style="padding:2px 6px;background:rgba(239,68,68,0.25);color:#ff7b89;border-color:rgba(239,68,68,0.4);" title="移出房间">✕</button>` : ""}
+                </div>
               </div>
               <div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div>
-            </button>
+            </div>
           `).join("")}
         </div>
         ${state.targetGame === "undercover" ? `
@@ -320,6 +333,13 @@
     `;
 
     root.querySelector("#btn-invite-play").onclick = openQr;
+    const btnAdd1 = root.querySelector("#btn-add-1-bot");
+    if (btnAdd1) {
+      btnAdd1.onclick = async () => {
+        await api(`/api/rooms/${state.session.code}/bots/fill`, { method: "POST", body: JSON.stringify({ count: realPlayers.length + 1 }) });
+        await refreshGame();
+      };
+    }
     const btnBots = root.querySelector("#btn-fill-bots");
     if (btnBots) {
       btnBots.onclick = async () => {
@@ -327,12 +347,27 @@
         await refreshGame();
       };
     }
+    const btnClrBots = root.querySelector("#btn-clear-bots");
+    if (btnClrBots) {
+      btnClrBots.onclick = async () => {
+        await api(`/api/rooms/${state.session.code}/bots/clear`, { method: "POST" });
+        await refreshGame();
+      };
+    }
+    root.querySelectorAll(".btn-kick").forEach((b) => {
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        await api(`/api/rooms/${state.session.code}/players/${b.dataset.kick}`, { method: "DELETE" });
+        await refreshGame();
+      };
+    });
     root.querySelector("#btn-shuffle-seat").onclick = async () => {
       await api(`/api/rooms/${state.session.code}/seat`, { method: "PATCH", body: JSON.stringify({ shuffle: true }) });
       await refreshGame();
     };
-    root.querySelectorAll(".seat-btn").forEach((b) => {
-      b.onclick = async () => {
+    root.querySelectorAll(".seat-btn[data-seat]").forEach((b) => {
+      b.onclick = async (e) => {
+        if (e.target.closest(".btn-kick")) return;
         await api(`/api/rooms/${state.session.code}/seat`, { method: "PATCH", body: JSON.stringify({ seat: Number(b.dataset.seat) }) });
         await refreshGame();
       };
@@ -662,6 +697,124 @@
     if (shOk) shOk.onclick = () => sendAction({ action: "hunter_shoot", targetId: [...state.selectedIds][0] });
     const shSk = root.querySelector("#ww-shoot-skip");
     if (shSk) shSk.onclick = () => sendAction({ action: "hunter_shoot", targetId: "skip" });
+  }
+
+  // ==================== 0.5 一夜终极狼人（极速狼人杀） ====================
+  function renderOnuw(root, g, me) {
+    const isScreen = state.role === "host";
+    const acted = g.actedIds.includes(me.id);
+    const r = g.myInitialRole;
+
+    root.innerHTML = `
+      <div class="stage-hero ${g.phase === "night" ? "is-wolf" : "is-day"}">
+        <img class="stage-hero-art" src="/assets/cards/werewolf-witch.jpg" alt="" />
+        <div class="stage-hero-main">
+          <div class="play-kicker">ONE NIGHT WEREWOLF · 极速 5 分钟局</div>
+          <div class="play-title serif">${
+            g.phase === "night" ? `极速之夜 · 手机执行技能（已完成 ${g.actedIds.length}/${g.players.length}）` :
+            g.phase === "discuss" ? "天亮了！5 分钟极速盘逻辑（无人淘汰）" :
+            g.phase === "vote" ? `全员同时投票（已投 ${g.votedIds.length}/${g.players.length}）` :
+            g.winner === "good" ? "🎉 好人阵营极速获胜！" : "🐺 狼人阵营获胜！"
+          }</div>
+          <div class="play-desc">${g.phase === "ended" ? esc(g.winReason) : "场上桌面另有 3 张中央底牌；强盗与捣蛋鬼可能已悄悄换过你的身份！"}</div>
+        </div>
+        <button class="btn btn-sm" id="btn-end-game" type="button">结束返回</button>
+      </div>
+      ${state.error ? `<div class="rw-alert">${esc(state.error)}</div>` : ""}
+
+      <div class="rw-panel">
+        ${g.phase === "night" ? (
+          isScreen ? `
+            <h3><span>🌙 夜晚技能进度（${g.actedIds.length}/${g.players.length}）</span></h3>
+            <div class="seat-grid">${g.players.map((p) => `<div class="seat-btn"><div class="seat-top"><span class="seat-no">${p.seat}号</span><span class="tag-pill ${g.actedIds.includes(p.id) ? "tag-good" : ""}">${g.actedIds.includes(p.id) ? "已完成" : "行动中"}</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></div>`).join("")}</div>
+            <button class="big-cta btn-gold" id="onuw-to-disc">天亮进入讨论 ➡</button>
+          ` : `
+            <div class="action-banner ${r === "wolf" ? "wolf" : r === "seer" ? "seer" : "witch"}">
+              <div style="font-size:16px;font-weight:900;">你的初始身份：${esc(g.myInitialRoleName || "")}</div>
+              <div style="font-size:12.5px;color:var(--text-muted);margin-top:3px;">${
+                r === "wolf" ? (g.wolfMates.length ? `你的狼队友：${g.wolfMates.map((id) => g.players.find((x) => x.id === id)?.name).join("、")}` : "你是独狼！可偷看中央 1 张底牌") :
+                r === "seer" ? "可查验 1 名玩家，或直接看桌面中央 2 张底牌！" :
+                r === "robber" ? "选择 1 名玩家偷换他的底牌，并立刻看到你的新身份！" :
+                r === "troublemaker" ? "选择另外 2 名玩家秘密互换他们的底牌！" :
+                r === "insomniac" ? "天亮前醒来确认自己最终身份有没有被换掉！" : "你是村民，点击下方确认进入白天！"
+              }</div>
+            </div>
+            ${acted ? `
+              <div style="padding:14px;border-radius:12px;background:var(--pill-bg);border:1px solid var(--accent);margin-bottom:12px;">
+                ${g.myLogs.map((l) => `<div style="font-weight:800;font-size:15px;">📌 ${esc(l)}</div>`).join("")}
+              </div>
+              <p style="text-align:center;color:var(--text-muted);font-size:13px;">已完成夜间行动，等待其他人...</p>
+            ` : `
+              ${(r === "robber" || r === "troublemaker" || r === "seer") ? `
+                <div class="seat-grid">${g.players.map((p) => `<button class="seat-btn ${p.id === me.id ? "dead" : ""} ${state.selectedIds.has(p.id) ? "sel-blue" : ""}" data-pid="${p.id}" type="button"><div class="seat-top"><span class="seat-no">${p.seat}号</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></button>`).join("")}</div>
+              ` : ""}
+              <div class="cta-2">
+                <button class="big-cta btn-gold" id="onuw-act-main">${
+                  r === "robber" ? "🦝 偷换选中玩家底牌" :
+                  r === "troublemaker" ? `🃏 互换这 ${state.selectedIds.size}/2 人底牌` :
+                  r === "seer" ? "🔮 查验选中玩家" : "✅ 确认完成夜间行动"
+                }</button>
+                ${r === "seer" ? `<button class="big-cta btn" id="onuw-seer-center">或：看中央第 1、2 张牌</button>` : `<button class="big-cta btn" id="onuw-act-skip">跳过 / 不使用</button>`}
+              </div>
+            `}
+          `
+        ) : g.phase === "discuss" ? `
+          ${!isScreen && g.myLogs.length ? `<div style="padding:12px;border-radius:10px;background:var(--pill-bg);margin-bottom:12px;"><b>我的夜间情报：</b>${g.myLogs.map(esc).join("；")}</div>` : ""}
+          <div class="seat-grid">${g.players.map((p) => `<div class="seat-btn"><div class="seat-top"><span class="seat-no">${p.seat}号</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></div>`).join("")}</div>
+          <button class="big-cta btn-gold" id="onuw-to-vote">讨论结束 · 全员同时投票 ➡</button>
+        ` : g.phase === "vote" ? `
+          <div class="seat-grid">${g.players.map((p) => `<button class="seat-btn ${p.id === me.id ? "dead" : ""} ${state.selectedIds.has(p.id) ? "sel-red" : ""}" data-pid="${p.id}" type="button"><div class="seat-top"><span class="seat-no">${p.seat}号</span><span class="tag-pill ${g.votedIds.includes(p.id) ? "tag-good" : ""}">${g.votedIds.includes(p.id) ? "已投" : ""}</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></button>`).join("")}</div>
+          ${isScreen ? `<button class="big-cta btn-gold" id="onuw-force-rev">大屏亮票揭晓最终身份</button>` : `<button class="big-cta" style="background:#d93848;color:#fff;" id="onuw-vote-ok" ${!state.selectedIds.size ? "disabled" : ""}>🗳️ 投票放逐选中玩家</button>`}
+        ` : `
+          <div style="text-align:center;margin-bottom:12px;">中央 3 张底牌：<b>${g.revealAll.centerCards.map((c) => g.revealAll.roleNames[c]).join(" / ")}</b></div>
+          <div class="seat-grid">${g.players.map((p) => {
+            const initN = g.revealAll.roleNames[g.revealAll.initialRoles[p.id]];
+            const finN = g.revealAll.roleNames[g.revealAll.finalRoles[p.id]];
+            const dead = g.eliminatedIds.includes(p.id);
+            return `<div class="seat-btn ${dead ? "dead" : ""}"><div class="seat-top"><span class="seat-no">${p.seat}号</span><span class="tag-pill ${g.revealAll.finalRoles[p.id] === "wolf" ? "tag-evil" : "tag-good"}">${esc(finN)}</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div><div style="font-size:11px;color:var(--text-muted);">初始：${esc(initN)}</div>${dead ? `<div class="out-stamp">OUT</div>` : ""}</div>`;
+          }).join("")}</div>
+          <button class="big-cta btn-gold" id="onuw-again">再来一局极速狼人杀 ↻</button>
+        `}
+      </div>
+    `;
+
+    root.querySelector("#btn-end-game").onclick = () => sendAction({ action: "close" });
+    root.querySelectorAll(".seat-btn[data-pid]").forEach((b) => {
+      b.onclick = () => {
+        const pid = b.dataset.pid;
+        if (g.phase === "night" && r === "troublemaker") {
+          if (state.selectedIds.has(pid)) state.selectedIds.delete(pid);
+          else if (state.selectedIds.size < 2) state.selectedIds.add(pid);
+        } else {
+          state.selectedIds = new Set([pid]);
+        }
+        render();
+      };
+    });
+    const bMain = root.querySelector("#onuw-act-main");
+    if (bMain) {
+      bMain.onclick = () => {
+        const ids = [...state.selectedIds];
+        if (r === "robber") sendAction({ action: "night_act", targetId: ids[0] });
+        else if (r === "troublemaker") sendAction({ action: "night_act", target1: ids[0], target2: ids[1] });
+        else if (r === "seer") sendAction({ action: "night_act", mode: "player", targetId: ids[0] });
+        else sendAction({ action: "night_act", centerIdx: 0 });
+      };
+    }
+    const bSC = root.querySelector("#onuw-seer-center");
+    if (bSC) bSC.onclick = () => sendAction({ action: "night_act", mode: "center", c1: 0, c2: 1 });
+    const bSk = root.querySelector("#onuw-act-skip");
+    if (bSk) bSk.onclick = () => sendAction({ action: "night_act" });
+    const bTD = root.querySelector("#onuw-to-disc");
+    if (bTD) bTD.onclick = () => sendAction({ action: "to_discuss" });
+    const bTV = root.querySelector("#onuw-to-vote");
+    if (bTV) bTV.onclick = () => sendAction({ action: "to_vote" });
+    const bVO = root.querySelector("#onuw-vote-ok");
+    if (bVO) bVO.onclick = () => sendAction({ action: "vote", targetId: [...state.selectedIds][0] });
+    const bFR = root.querySelector("#onuw-force-rev");
+    if (bFR) bFR.onclick = () => sendAction({ action: "force_reveal" });
+    const bAg = root.querySelector("#onuw-again");
+    if (bAg) bAg.onclick = () => startSelectedGame({});
   }
 
   // ==================== 1. 谁是卧底 ====================

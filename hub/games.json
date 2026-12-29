@@ -44,6 +44,17 @@
       "enabled": true
     },
     {
+      "id": "onuw-online",
+      "name": "极速一夜狼人",
+      "players": "3~8 人",
+      "group": "classic",
+      "tag": "5分钟一局 · 零淘汰",
+      "art": "/assets/cards/werewolf-witch.jpg",
+      "path": "/play/?game=onuw",
+      "description": "6 人神作！只有一个夜晚，强盗偷牌、捣蛋鬼互换底牌、失眠者查最终身份，天亮 5 分钟嘴炮直接定胜负！",
+      "enabled": true
+    },
+    {
       "id": "undercover-online",
       "name": "谁是卧底（联机）",
       "players": "3~10 人",

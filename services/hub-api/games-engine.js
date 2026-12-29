@@ -211,7 +211,8 @@ function eval5(cards) {
     cat = 0;
     tie = ranks;
   }
-  const score = [cat, ...tie].reduce((acc, v) => acc * 16 + v, 0);
+  const paddedTie = [...tie, 0, 0, 0, 0, 0].slice(0, 5);
+  const score = [cat, ...paddedTie].reduce((acc, v) => acc * 16 + v, 0);
   return { cat, name: HAND_NAMES[cat], score };
 }
 
@@ -345,6 +346,22 @@ function resolveHoldemShowdown(g, room) {
   topWinners.forEach((w) => { g.stacks[w.id] += share; });
   g.winners = topWinners.map((w) => ({ id: w.id, name: w.name, handName: w.res.name, won: share }));
   g.phase = "showdown";
+}
+
+const ONUW_ROLE_NAMES = {
+  wolf: "狼人",
+  seer: "预言家",
+  robber: "强盗",
+  troublemaker: "捣蛋鬼",
+  insomniac: "失眠者",
+  villager: "村民",
+};
+
+function buildOnuwDeck(n) {
+  // 总牌数 = n + 3（桌面中央留 3 张底牌）
+  const base = ["wolf", "wolf", "seer", "robber", "troublemaker", "insomniac"];
+  while (base.length < n + 3) base.push("villager");
+  return shuffle(base.slice(0, n + 3));
 }
 
 function getSeatedPlayers(room) {
@@ -536,6 +553,35 @@ function startGame(room, gameType, options = {}) {
       strokes: [], // Array<{ playerId, color, points: [{x,y}] }>
       votes: {},
       winner: null,
+    };
+    return room.activeGame;
+  }
+
+  if (gameType === "onuw") {
+    if (n < 3 || n > 8) throw new Error("一夜终极狼人（极速版）需要 3~8 名真人玩家");
+    const deck = buildOnuwDeck(n);
+    const initialRoles = {};
+    const finalRoles = {};
+    players.forEach((p, i) => {
+      initialRoles[p.id] = deck[i];
+      finalRoles[p.id] = deck[i];
+    });
+    const centerCards = deck.slice(n, n + 3);
+    room.activeGame = {
+      id: crypto.randomBytes(4).toString("hex"),
+      type: "onuw",
+      version: 1,
+      phase: "night", // night | discuss | vote | ended
+      order: players.map((p) => p.id),
+      initialRoles,
+      finalRoles,
+      centerCards,
+      actedIds: [],
+      privateLogs: {}, // { pid: string[] }
+      votes: {},
+      eliminatedIds: [],
+      winner: null,
+      winReason: "",
     };
     return room.activeGame;
   }
@@ -900,7 +946,110 @@ function handleGameAction(room, actor, payload = {}) {
     return g;
   }
 
+  // ---------- 一夜终极狼人（极速狼人杀） ----------
+  if (g.type === "onuw") {
+    if (action === "night_act" && g.phase === "night") {
+      if (g.actedIds.includes(actor.id)) return g;
+      const myInit = g.initialRoles[actor.id];
+      const logs = [];
+      if (myInit === "wolf") {
+        const mates = g.order.filter((id) => id !== actor.id && g.initialRoles[id] === "wolf");
+        if (mates.length) {
+          logs.push(`你的狼队友：${mates.map((id) => `${room.players[id]?.seat}号${room.players[id]?.name}`).join("、")}`);
+        } else if (payload.centerIdx !== undefined) {
+          const ci = Math.max(0, Math.min(2, Number(payload.centerIdx) || 0));
+          logs.push(`你是独狼！偷看中央第 ${ci + 1} 张底牌：${ONUW_ROLE_NAMES[g.centerCards[ci]]}`);
+        } else {
+          logs.push("你是场上唯一狼人！");
+        }
+      } else if (myInit === "seer") {
+        if (payload.mode === "center") {
+          const i1 = Math.max(0, Math.min(2, Number(payload.c1 ?? 0)));
+          const i2 = Math.max(0, Math.min(2, Number(payload.c2 ?? 1)));
+          logs.push(`查验中央牌：第${i1 + 1}张【${ONUW_ROLE_NAMES[g.centerCards[i1]]}】、第${i2 + 1}张【${ONUW_ROLE_NAMES[g.centerCards[i2]]}】`);
+        } else if (payload.targetId && g.finalRoles[payload.targetId]) {
+          const tp = room.players[payload.targetId];
+          logs.push(`查验 ${tp?.seat}号${tp?.name}：当前身份为【${ONUW_ROLE_NAMES[g.finalRoles[payload.targetId]]}】`);
+        }
+      } else if (myInit === "robber") {
+        const tid = payload.targetId;
+        if (tid && tid !== actor.id && g.finalRoles[tid]) {
+          const tmp = g.finalRoles[actor.id];
+          g.finalRoles[actor.id] = g.finalRoles[tid];
+          g.finalRoles[tid] = tmp;
+          const tp = room.players[tid];
+          logs.push(`你与 ${tp?.seat}号${tp?.name} 互换了底牌，你的新身份是【${ONUW_ROLE_NAMES[g.finalRoles[actor.id]]}】`);
+        } else {
+          logs.push("你选择不交换底牌。");
+        }
+      } else if (myInit === "troublemaker") {
+        const t1 = payload.target1;
+        const t2 = payload.target2;
+        if (t1 && t2 && t1 !== t2 && t1 !== actor.id && t2 !== actor.id && g.finalRoles[t1] && g.finalRoles[t2]) {
+          const tmp = g.finalRoles[t1];
+          g.finalRoles[t1] = g.finalRoles[t2];
+          g.finalRoles[t2] = tmp;
+          logs.push(`你秘密互换了 ${room.players[t1]?.seat}号 与 ${room.players[t2]?.seat}号 的底牌！`);
+        } else {
+          logs.push("你选择不捣乱。");
+        }
+      } else if (myInit === "insomniac") {
+        logs.push(`天亮前你醒来查看底牌：你的最终身份是【${ONUW_ROLE_NAMES[g.finalRoles[actor.id]]}】`);
+      } else {
+        logs.push("你是村民，安心等待天亮讨论！");
+      }
+      g.privateLogs[actor.id] = logs;
+      g.actedIds.push(actor.id);
+      if (g.actedIds.length >= g.order.length) {
+        g.phase = "discuss";
+      }
+    } else if (action === "to_discuss" && g.phase === "night") {
+      g.phase = "discuss";
+    } else if (action === "to_vote" && g.phase === "discuss") {
+      g.phase = "vote";
+      g.votes = {};
+    } else if (action === "vote" && g.phase === "vote") {
+      const tid = payload.targetId;
+      if (!g.order.includes(tid) || tid === actor.id) throw new Error("请投票给其他玩家");
+      g.votes[actor.id] = tid;
+      if (Object.keys(g.votes).length >= g.order.length) {
+        resolveOnuwVote(room, g);
+      }
+    } else if (action === "force_reveal" && g.phase === "vote") {
+      resolveOnuwVote(room, g);
+    }
+    g.version += 1;
+    return g;
+  }
+
   // ---------- 德州扑克 ----------
+  if (g.type === "onuw") {
+    const ended = g.phase === "ended";
+    const myInit = viewer ? g.initialRoles[viewer] : null;
+    const wolfMates = myInit === "wolf" ? g.order.filter((id) => id !== viewer && g.initialRoles[id] === "wolf") : [];
+    return {
+      id: g.id, type: g.type, version: g.version, phase: g.phase,
+      players,
+      actedIds: g.actedIds,
+      myInitialRole: myInit,
+      myInitialRoleName: myInit ? ONUW_ROLE_NAMES[myInit] : null,
+      wolfMates,
+      myLogs: viewer ? (g.privateLogs[viewer] || []) : [],
+      votedIds: Object.keys(g.votes),
+      myVote: viewer ? (g.votes[viewer] || null) : null,
+      eliminatedIds: g.eliminatedIds,
+      winner: g.winner,
+      winReason: g.winReason,
+      revealAll: ended ? {
+        initialRoles: g.initialRoles,
+        finalRoles: g.finalRoles,
+        centerCards: g.centerCards,
+        roleNames: ONUW_ROLE_NAMES,
+        votes: g.votes,
+      } : null,
+    };
+  }
+
   if (g.type === "holdem") {
     if (action === "next_hand" && g.phase === "showdown") {
       g.handNo += 1;
@@ -957,6 +1106,33 @@ function handleGameAction(room, actor, payload = {}) {
   }
 
   return g;
+}
+
+function resolveOnuwVote(room, g) {
+  const counts = {};
+  Object.values(g.votes).forEach((tid) => { counts[tid] = (counts[tid] || 0) + 1; });
+  const maxV = Math.max(0, ...Object.values(counts));
+  const eliminated = maxV >= 2 ? Object.entries(counts).filter(([, c]) => c === maxV).map(([id]) => id) : [];
+  g.eliminatedIds = eliminated;
+  const anyWolfInPlayers = g.order.some((id) => g.finalRoles[id] === "wolf");
+  const wolfDead = eliminated.some((id) => g.finalRoles[id] === "wolf");
+
+  if (!anyWolfInPlayers) {
+    if (eliminated.length === 0) {
+      g.winner = "good";
+      g.winReason = "全场无狼且全员平票无人出局，好人阵营获胜！";
+    } else {
+      g.winner = "wolf";
+      g.winReason = "全场其实没有狼人，但大家冤枉投出了好人，失败！";
+    }
+  } else if (wolfDead) {
+    g.winner = "good";
+    g.winReason = "精准投出狼人！好人阵营极速获胜！";
+  } else {
+    g.winner = "wolf";
+    g.winReason = "狼人成功躲过放逐！狼人阵营获胜！";
+  }
+  g.phase = "ended";
 }
 
 function resolveWerewolfDayVote(room, g) {
@@ -1235,6 +1411,33 @@ function serializeGameForViewer(room, viewerId, isScreen = false) {
       myVote: viewer ? (g.votes[viewer] || null) : null,
       winner: g.winner,
       revealAll: ended ? { word: g.word, fakerId: g.fakerId, votes: g.votes } : null,
+    };
+  }
+
+  if (g.type === "onuw") {
+    const ended = g.phase === "ended";
+    const myInit = viewer ? g.initialRoles[viewer] : null;
+    const wolfMates = myInit === "wolf" ? g.order.filter((id) => id !== viewer && g.initialRoles[id] === "wolf") : [];
+    return {
+      id: g.id, type: g.type, version: g.version, phase: g.phase,
+      players,
+      actedIds: g.actedIds,
+      myInitialRole: myInit,
+      myInitialRoleName: myInit ? ONUW_ROLE_NAMES[myInit] : null,
+      wolfMates,
+      myLogs: viewer ? (g.privateLogs[viewer] || []) : [],
+      votedIds: Object.keys(g.votes),
+      myVote: viewer ? (g.votes[viewer] || null) : null,
+      eliminatedIds: g.eliminatedIds,
+      winner: g.winner,
+      winReason: g.winReason,
+      revealAll: ended ? {
+        initialRoles: g.initialRoles,
+        finalRoles: g.finalRoles,
+        centerCards: g.centerCards,
+        roleNames: ONUW_ROLE_NAMES,
+        votes: g.votes,
+      } : null,
     };
   }
 
