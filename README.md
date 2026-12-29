@@ -13,7 +13,7 @@ cd /vol1
 git clone <你的仓库地址> party-hub
 cd /vol1/party-hub
 
-# 首次构建并后台启动核心版（总内存上限 704MB：64 + 384 + 256）
+# 首次构建并后台启动（总内存上限 832MB：gateway 64m + hub-api 128m + arcade 384m + werewolf 256m）
 docker compose up -d --build
 
 # 查看状态与健康检查
@@ -30,7 +30,9 @@ Cloudflare Tunnel 路由指向：
 
 | 路径 | 后端/载体 | 内存上限 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `/` | `gateway` (`nginx:1.27-alpine`) | 64MB | 跨年派对大厅（暖金红/暗黑霓虹双皮肤 + 动态二维码） |
+| `/` | `gateway` (`nginx:1.27-alpine`) | 64MB | 跨年派对大厅（暖金红/暗黑霓虹双皮肤 + 全局房间条 + 筹码浮窗 + 动态二维码） |
+| `/ledger/` | `gateway` (`nginx:1.27-alpine`) | — | 独立全屏麻将筹码 & 派对积分记账台（支持 1赢多付自摸、批量加减分、终局最优清算） |
+| `/hub-api/` | `hub-api` (`node:20-alpine`) | 128MB | 聚会房间、轻量免登身份、昵称与全局筹码账本 API + Socket.IO（数据持久化到 `./data/store.json`） |
 | `/games/party/` | 静态文件（0 额外内存） | — | 中文桌游工具箱（谁是卧底、行动代号、截码战、你比划我猜、大话王、两室一弹、捉鬼、发牌器） |
 | `/games/wavelength/` | 静态文件（0 额外内存） | — | 波长 / 心有灵犀（内置简体中文） |
 | `/games/mini/` | 静态文件（0 额外内存） | — | 40+ 款 1~2 人单机/双人同屏 HTML5 小游戏（含桌上冰球、四子棋、点格棋等） |

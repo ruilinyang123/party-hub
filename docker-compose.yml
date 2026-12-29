@@ -11,8 +11,23 @@ services:
       - ./hub:/usr/share/nginx/html/hub:ro
       - ./static-games:/usr/share/nginx/html/games:ro
     depends_on:
+      - hub-api
       - arcade
       - werewolf
+
+  hub-api:
+    build:
+      context: ./services/hub-api
+      dockerfile: Dockerfile
+    container_name: party-hub-api
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      - NODE_ENV=production
+      - PORT=3020
+      - DATA_DIR=/app/data
+    volumes:
+      - ./data:/app/data
 
   arcade:
     build:
