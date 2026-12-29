@@ -278,7 +278,9 @@
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
+      pointer-events: auto;
     }
+    .flip-card.is-flipped .card-front { pointer-events: none; }
     .card-art {
       position: absolute;
       inset: 0;

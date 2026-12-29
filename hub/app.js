@@ -169,7 +169,8 @@
     }).join("");
 
     els.grid.querySelectorAll(".flip-scene").forEach((scene) => {
-      scene.addEventListener("click", () => {
+      scene.addEventListener("click", (e) => {
+        if (e.target.closest("a, button")) return;
         scene.querySelector(".flip-card").classList.toggle("is-flipped");
         playFlipSound();
       });

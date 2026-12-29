@@ -436,6 +436,12 @@ html[data-skin="combat"] .cat-tile.active {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  pointer-events: auto;
+  z-index: 2;
+}
+.flip-card.is-flipped .card-front {
+  pointer-events: none;
+  z-index: 0;
 }
 .card-art {
   position: absolute;
@@ -508,6 +514,12 @@ html[data-skin="combat"] .card-front-sub { color: #60a5fa; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  pointer-events: none;
+  z-index: 1;
+}
+.flip-card.is-flipped .card-back {
+  pointer-events: auto;
+  z-index: 5;
 }
 .card-back::before {
   content: "";
