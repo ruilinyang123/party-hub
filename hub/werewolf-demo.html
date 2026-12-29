@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>狼人杀 · 大屏引导 + 手机极简操控 交互 Demo</title>
+  <style>
+    :root {
+      --bg: #0f1116;
+      --panel: #171b22;
+      --panel-2: #1f2530;
+      --border: rgba(212, 184, 134, 0.24);
+      --border-strong: rgba(212, 184, 134, 0.6);
+      --text: #f3ede2;
+      --muted: #939ba8;
+      --gold: #d4b886;
+      --red: #d93848;
+      --blue: #3b82f6;
+      --green: #22c55e;
+      --purple: #a855f7;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+    .serif { font-family: "Songti SC", "STSong", Georgia, serif; letter-spacing: 0.05em; }
+
+    /* 顶部控制条 */
+    .demo-bar {
+      position: sticky; top: 0; z-index: 40;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 18px;
+      background: rgba(15, 17, 22, 0.94);
+      border-bottom: 1px solid var(--border);
+    }
+    .demo-title { font-size: 16px; font-weight: 800; color: var(--gold); }
+    .demo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.18s;
+    }
+    .btn:hover { border-color: var(--border-strong); }
+    .btn:active { transform: scale(0.97); }
+    .btn-gold { background: var(--gold); color: #16130f; border-color: transparent; }
+    .btn-red { background: var(--red); color: #fff; border-color: transparent; }
+    .btn-blue { background: var(--blue); color: #fff; border-color: transparent; }
+    .btn-green { background: #16a34a; color: #fff; border-color: transparent; }
+    .btn.active { border-color: var(--gold); color: var(--gold); background: rgba(212, 184, 134, 0.14); }
+
+    /* 双端同框舞台 */
+    .split-stage {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1.25fr 400px;
+      gap: 22px;
+      align-items: start;
+    }
+    .split-stage.phone-only {
+      grid-template-columns: 400px;
+      justify-content: center;
+    }
+    .split-stage.phone-only .pad-frame { display: none; }
+
+    /* ========== 左侧：Pad 大屏公屏视角 ========== */
+    .pad-frame {
+      background: #141820;
+      border: 2px solid rgba(212, 184, 134, 0.35);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .pad-bezel {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 18px;
+      background: #0d1016;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 12px; color: var(--muted);
+    }
+    .pad-screen {
+      padding: 22px;
+      min-height: 620px;
+      background: radial-gradient(circle at 50% 0%, rgba(40, 58, 92, 0.38), #12151c 68%);
+      transition: background 0.5s ease;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+    }
+    .pad-screen.is-day {
+      background: radial-gradient(circle at 50% 0%, rgba(212, 152, 86, 0.28), #1b1715 68%);
+    }
+    .pad-screen.is-wolf {
+      background: radial-gradient(circle at 50% 0%, rgba(185, 36, 48, 0.36), #151013 68%);
+    }
+
+    .pad-hero {
+      display: flex; align-items: center; gap: 20px;
+      padding: 18px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid var(--border);
+    }
+    .pad-hero-art {
+      width: 96px; height: 128px; object-fit: cover;
+      border-radius: 10px; border: 1.5px solid var(--gold);
+      flex-shrink: 0;
+    }
+    .pad-phase-kicker { font-size: 12px; color: var(--gold); letter-spacing: 0.14em; font-weight: 800; }
+    .pad-phase-title { font-size: 28px; font-weight: 900; margin: 4px 0 6px; }
+    .pad-phase-guide { font-size: 14px; color: #c7cdd8; }
+    .pad-timer {
+      margin-left: auto;
+      font-size: 36px; font-weight: 900; font-variant-numeric: tabular-nums;
+      color: var(--gold); padding: 8px 16px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.35);
+    }
+
+    /* 大屏 6 人席位状态墙 */
+    .pad-seats {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    }
+    .pad-seat {
+      position: relative;
+      padding: 14px; border-radius: 12px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .pad-seat.speaking { border-color: var(--gold); background: rgba(212, 184, 134, 0.12); }
+    .pad-seat.dead { opacity: 0.45; filter: grayscale(0.8); }
+    .pad-seat-num { font-size: 12px; color: var(--gold); font-weight: 800; }
+    .pad-seat-name { font-size: 16px; font-weight: 800; }
+    .pad-seat-badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      background: rgba(255,255,255,0.08); color: var(--muted); font-weight: 700;
+    }
+    .pad-seat-badge.voted { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+    .pad-seat-badge.out { background: rgba(217, 56, 72, 0.25); color: #ff7b89; }
+
+    /* 大屏底部阶段流程条 */
+    .phase-rail {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .phase-chip {
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.28); color: var(--muted);
+      cursor: pointer;
+    }
+    .phase-chip.active { background: var(--gold); color: #16130f; border-color: transparent; }
+
+    /* ========== 右侧：玩家手机极简操控终端 ========== */
+    .phone-frame {
+      background: #12151b;
+      border: 3px solid #2b3240;
+      border-radius: 34px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .phone-notch {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 18px 8px;
+      background: #0c0e13;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 11px; color: var(--muted);
+    }
+    .phone-role-bar {
+      display: flex; gap: 5px; overflow-x: auto;
+      padding: 8px 12px;
+      background: #151922;
+      border-bottom: 1px solid var(--border);
+    }
+    .role-pill {
+      flex-shrink: 0; padding: 5px 9px; border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.1); background: transparent;
+      color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .role-pill.active { background: var(--gold); color: #16130f; border-color: transparent; }
+
+    .phone-body {
+      padding: 14px;
+      min-height: 580px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    }
+
+    /* 手机顶部极简状态条（无大屏时也能清晰知道当前阶段！） */
+    .phone-status-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--panel-2); border: 1px solid var(--border);
+    }
+    .phone-status-left { font-size: 13px; font-weight: 800; color: var(--gold); }
+    .phone-status-right { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    /* 手机核心操作指令区 */
+    .phone-action-head {
+      padding: 12px 14px; border-radius: 12px;
+      background: rgba(255,255,255,0.03); border-left: 3px solid var(--gold);
+    }
+    .phone-action-head.wolf { border-left-color: var(--red); background: rgba(217, 56, 72, 0.1); }
+    .phone-action-head.seer { border-left-color: var(--blue); background: rgba(59, 130, 246, 0.1); }
+    .phone-action-head.witch { border-left-color: var(--purple); background: rgba(168, 85, 247, 0.1); }
+    .phone-action-head.guard { border-left-color: var(--green); background: rgba(34, 197, 94, 0.1); }
+    .phone-action-title { font-size: 16px; font-weight: 900; margin-bottom: 3px; }
+    .phone-action-desc { font-size: 12.5px; color: #c4cbd6; }
+
+    /* 手机大按钮座位网格（2x3 超好点，兼顾标记/刀人/验牌/投票） */
+    .phone-seat-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    }
+    .p-seat-btn {
+      position: relative;
+      padding: 14px 12px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255,255,255,0.1);
+      background: var(--panel-2);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.16s;
+      min-height: 78px;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .p-seat-btn:active { transform: scale(0.97); }
+    .p-seat-btn.selected { border-color: var(--gold); background: rgba(212, 184, 134, 0.16); box-shadow: 0 0 0 1px var(--gold); }
+    .p-seat-btn.selected-red { border-color: var(--red); background: rgba(217, 56, 72, 0.22); box-shadow: 0 0 0 1px var(--red); }
+    .p-seat-btn.selected-blue { border-color: var(--blue); background: rgba(59, 130, 246, 0.22); box-shadow: 0 0 0 1px var(--blue); }
+    .p-seat-btn.selected-green { border-color: var(--green); background: rgba(34, 197, 94, 0.2); box-shadow: 0 0 0 1px var(--green); }
+    .p-seat-btn.disabled { opacity: 0.38; pointer-events: none; }
+
+    .p-seat-top { display: flex; justify-content: space-between; align-items: center; }
+    .p-seat-no { font-size: 12px; font-weight: 800; color: var(--gold); }
+    .p-seat-name { font-size: 16px; font-weight: 800; margin-top: 2px; }
+
+    /* 玩家私密标记徽章（听发言时随手标！） */
+    .mark-tag {
+      font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+    }
+    .mark-good { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
+    .mark-wolf { background: rgba(217, 56, 72, 0.28); color: #ff7b89; }
+    .mark-sus  { background: rgba(245, 158, 11, 0.24); color: #fbbf24; }
+    .mark-god  { background: rgba(59, 130, 246, 0.24); color: #60a5fa; }
+
+    /* 手机底部大按钮操作栏 */
+    .phone-footer-actions {
+      display: flex; flex-direction: column; gap: 8px;
+      padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .big-cta {
+      width: 100%; padding: 14px; border-radius: 12px; border: none;
+      font-size: 16px; font-weight: 900; cursor: pointer; transition: transform 0.15s;
+    }
+    .big-cta:active { transform: scale(0.98); }
+    .big-cta:disabled { opacity: 0.4; cursor: not-allowed; }
+    .cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    /* 快捷标记栏（听发言模式专属） */
+    .mark-palette {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    }
+    .mark-pick {
+      padding: 8px 4px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.12);
+      background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .mark-pick.active { border-color: var(--gold); background: rgba(212, 184, 134, 0.18); color: var(--gold); }
+
+    /* 预言家 3D 验牌结果弹窗 */
+    .modal-mask {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(0,0,0,0.78); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-mask[hidden] { display: none; }
+    .seer-flip-box { width: 250px; height: 340px; perspective: 1200px; cursor: pointer; }
+    .seer-flip-card {
+      width: 100%; height: 100%; position: relative;
+      transform-style: preserve-3d; transition: transform 0.7s var(--ease);
+    }
+    .seer-flip-card.flipped { transform: rotateY(180deg); }
+    .seer-face {
+      position: absolute; inset: 0; backface-visibility: hidden; border-radius: 18px;
+      border: 2px solid var(--gold); overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center;
+    }
+    .seer-front {
+      background: linear-gradient(180deg, rgba(16,20,30,0.35), rgba(12,14,20,0.92)), url('/assets/cards/werewolf-seer.jpg') center/cover;
+    }
+    .seer-back { transform: rotateY(180deg); background: #141822; }
+    .seer-back.is-wolf { background: radial-gradient(circle, rgba(217,56,72,0.35), #1a0d10 75%); border-color: var(--red); }
+    .seer-back.is-good { background: radial-gradient(circle, rgba(34,197,94,0.28), #0e1a14 75%); border-color: var(--green); }
+
+    @media (max-width: 960px) {
+      .split-stage { grid-template-columns: 1fr; }
+      .phone-frame { max-width: 410px; margin: 0 auto; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="demo-bar">
+    <div class="demo-title serif">狼人杀 · 大屏引导 + 手机深度操控 Demo</div>
+    <div class="demo-controls">
+      <button class="btn active" id="btn-toggle-pad" type="button">双端同框（有大屏）</button>
+      <button class="btn btn-gold" id="btn-next-phase" type="button">推进下一阶段 ➡</button>
+      <a class="btn" href="/undercover-demo.html">看谁是卧底 Demo</a>
+      <a class="btn" href="/">返回大厅</a>
+    </div>
+  </header>
+
+  <main class="split-stage" id="split-stage">
+    <!-- 左侧：Pad 大屏公屏 -->
+    <section class="pad-frame">
+      <div class="pad-bezel">
+        <span>📺 安卓 Pad 公屏视角（抬头看进度，不泄露私密信息）</span>
+        <span>房号 2027 · 6人标准局</span>
+      </div>
+      <div class="pad-screen" id="pad-screen">
+        <div>
+          <div class="pad-hero">
+            <img class="pad-hero-art" id="pad-art" src="/assets/cards/werewolf-king.jpg" alt="" />
+            <div>
+              <div class="pad-phase-kicker" id="pad-kicker">NIGHT · 狼人行动</div>
+              <div class="pad-phase-title serif" id="pad-title">狼人请睁眼 · 选择击杀目标</div>
+              <div class="pad-phase-guide" id="pad-guide">狼人阵营请在手机上点选今晚击杀目标，其他玩家请闭眼等待。</div>
+            </div>
+            <div class="pad-timer" id="pad-timer">00:45</div>
+          </div>
+
+          <div style="margin-top:18px;">
+            <div style="font-size:13px;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between;">
+              <span>全场 6 人实时状态</span>
+              <span id="pad-live-log" style="color:var(--gold);">等待本阶段操作完成...</span>
+            </div>
+            <div class="pad-seats" id="pad-seats"></div>
+          </div>
+        </div>
+
+        <div class="phase-rail" id="phase-rail"></div>
+      </div>
+    </section>
+
+    <!-- 右侧：玩家手机极简操控终端 -->
+    <section class="phone-frame">
+      <div class="phone-notch">
+        <span>📱 玩家手机视角（3号 · 阿明）</span>
+        <span>无大屏也可独立游玩</span>
+      </div>
+
+      <!-- 演示用：一键切换当前扮演的角色 -->
+      <div class="phone-role-bar" id="phone-role-bar">
+        <button class="role-pill active" data-r="wolf" type="button">🐺 狼人</button>
+        <button class="role-pill" data-r="seer" type="button">🔮 预言家</button>
+        <button class="role-pill" data-r="witch" type="button">🧪 女巫</button>
+        <button class="role-pill" data-r="guard" type="button">🛡️ 守卫</button>
+        <button class="role-pill" data-r="hunter" type="button">🔫 猎人</button>
+      </div>
+
+      <div class="phone-body">
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <!-- 紧凑阶段进度条（没有大屏时手机也能清楚现在干嘛） -->
+          <div class="phone-status-strip">
+            <div class="phone-status-left" id="phone-stage-mini">🌙 夜晚 · 狼人行动</div>
+            <div class="phone-status-right" id="phone-role-tag">我的底牌：狼人</div>
+          </div>
+
+          <!-- 当前操作指引卡片 -->
+          <div class="phone-action-head" id="phone-action-head">
+            <div class="phone-action-title" id="phone-action-title">选择今晚刀谁</div>
+            <div class="phone-action-desc" id="phone-action-desc">狼队友：5号大伟。点击下方座位选择目标，点击底部大按钮确认。</div>
+          </div>
+
+          <!-- 听发言模式时的极速标记笔 -->
+          <div class="mark-palette" id="mark-palette" hidden>
+            <button class="mark-pick active" data-mk="good" type="button">✅ 标好人</button>
+            <button class="mark-pick" data-mk="wolf" type="button">🐺 标狼人</button>
+            <button class="mark-pick" data-mk="sus" type="button">❓ 标存疑</button>
+            <button class="mark-pick" data-mk="clear" type="button">🧹 清除</button>
+          </div>
+
+          <!-- 手机大按钮座位网格 -->
+          <div class="phone-seat-grid" id="phone-seat-grid"></div>
+        </div>
+
+        <!-- 底部大按钮操控区 -->
+        <div class="phone-footer-actions" id="phone-footer"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 预言家 3D 验牌结果弹窗 -->
+  <div class="modal-mask" id="seer-modal" hidden>
+    <div style="text-align:center;">
+      <div class="seer-flip-box" id="seer-flip-box">
+        <div class="seer-flip-card" id="seer-flip-card">
+          <div class="seer-face seer-front">
+            <div class="serif" style="font-size:20px;font-weight:800;color:var(--gold);">点击翻开查验结果</div>
+            <div style="font-size:12px;color:#ccc;margin-top:6px;" id="seer-target-label">正在查验 2 号...</div>
+          </div>
+          <div class="seer-face seer-back" id="seer-back-face">
+            <div style="font-size:12px;letter-spacing:0.16em;color:var(--gold);margin-bottom:8px;">查验结果</div>
+            <div class="serif" style="font-size:36px;font-weight:900;" id="seer-result-text">狼人</div>
+            <div style="font-size:13px;color:#ccc;margin-top:10px;" id="seer-result-sub">已自动为你标记在座位上</div>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-gold" id="seer-close" style="margin-top:16px;padding:10px 26px;" type="button">知道了 · 关闭</button>
+    </div>
+  </div>
+
+  <script>
+    const PLAYERS = [
+      { id: 1, name: "老张", realRole: "good", alive: true },
+      { id: 2, name: "小李", realRole: "good", alive: true },
+      { id: 3, name: "阿明(我)", realRole: "self", alive: true },
+      { id: 4, name: "可可", realRole: "good", alive: true },
+      { id: 5, name: "大伟", realRole: "wolf", alive: true },
+      { id: 6, name: "思思", realRole: "good", alive: true },
+    ];
+
+    const PHASES = [
+      { id: "wolf",   label: "1. 狼人刀人", kicker: "NIGHT · 狼人行动", title: "狼人请睁眼 · 选择击杀目标", guide: "狼人请在手机上商议并锁定今晚击杀目标，其余玩家请闭眼。", art: "/assets/cards/werewolf-king.jpg", theme: "is-wolf", timer: "00:30" },
+      { id: "guard",  label: "2. 守卫守护", kicker: "NIGHT · 守卫行动", title: "守卫请睁眼 · 守护一人", guide: "守卫选择今晚保护的玩家（不可连续两晚守护同一人）。", art: "/assets/cards/werewolf-king.jpg", theme: "", timer: "00:25" },
+      { id: "seer",   label: "3. 预言家验牌", kicker: "NIGHT · 预言家行动", title: "预言家请睁眼 · 查验身份", guide: "预言家在手机上选择一名玩家，翻开查验其阵营（好人/狼人）。", art: "/assets/cards/werewolf-seer.jpg", theme: "", timer: "00:25" },
+      { id: "witch",  label: "4. 女巫用药", kicker: "NIGHT · 女巫行动", title: "女巫请睁眼 · 决定用药", guide: "女巫在手机查看昨夜倒牌信息，决定是否使用解药或毒药。", art: "/assets/cards/werewolf-witch.jpg", theme: "", timer: "00:30" },
+      { id: "speak",  label: "5. 发言 & 标记", kicker: "DAY · 轮流发言", title: "天亮了 · 1号老张正在发言", guide: "大家抬头看大屏倒计时，听发言时可在自己手机上随手给玩家打私密标记！", art: "/assets/cards/werewolf-seer.jpg", theme: "is-day", timer: "01:00" },
+      { id: "vote",   label: "6. 放逐投票", kicker: "DAY · 全员投票", title: "请所有存活玩家在手机投票", guide: "手机端点击目标确认放逐，全员投完后大屏统一亮票公布出局者！", art: "/assets/cards/werewolf-king.jpg", theme: "is-day", timer: "00:20" },
+      { id: "hunter", label: "7. 猎人开枪", kicker: "SPECIAL · 猎人技能", title: "猎人发动技能 · 选择带走一人", guide: "猎人出局亮出底牌，请在手机上选择开枪带走的目标或放弃开枪。", art: "/assets/cards/werewolf-witch.jpg", theme: "is-wolf", timer: "00:20" },
+    ];
+
+    const ROLE_NAMES = { wolf: "狼人", seer: "预言家", witch: "女巫", guard: "守卫", hunter: "猎人" };
+
+    const state = {
+      phaseIdx: 0,
+      role: "wolf",
+      selectedSeat: null,
+      activeMarkTool: "good", // 听发言时的私密标记笔
+      marks: { 5: "wolf" },   // 私密笔记：{ seatId: 'good'|'wolf'|'sus'|'god' }
+      wolfTarget: 2,          // 演示：昨夜被刀目标
+      lastGuardId: 1,         // 演示：守卫昨晚守过 1 号（今晚不可连守）
+      witchHealUsed: false,
+      witchPoisonUsed: false,
+      witchPoisonMode: false,
+      votedSeat: null,
+      padLog: "等待当前阶段操作...",
+      phoneOnly: false,
+    };
+
+    function render() {
+      const p = PHASES[state.phaseIdx];
+      // 1. 更新大屏
+      const padScreen = document.getElementById("pad-screen");
+      padScreen.className = "pad-screen " + (p.theme || "");
+      document.getElementById("pad-art").src = p.art;
+      document.getElementById("pad-kicker").textContent = p.kicker;
+      document.getElementById("pad-title").textContent = p.title;
+      document.getElementById("pad-guide").textContent = p.guide;
+      document.getElementById("pad-timer").textContent = p.timer;
+      document.getElementById("pad-live-log").textContent = state.padLog;
+
+      document.getElementById("pad-seats").innerHTML = PLAYERS.map((pl) => {
+        const isSpeaking = p.id === "speak" && pl.id === 1;
+        const badge = !pl.alive
+          ? `<span class="pad-seat-badge out">已出局</span>`
+          : p.id === "vote"
+            ? (pl.id === 3 ? (state.votedSeat ? `<span class="pad-seat-badge voted">已投票</span>` : `<span class="pad-seat-badge">思考中</span>`) : `<span class="pad-seat-badge voted">已投票</span>`)
+            : isSpeaking ? `<span class="pad-seat-badge voted">发言中</span>` : `<span class="pad-seat-badge">存活</span>`;
+        return `
+          <div class="pad-seat ${isSpeaking ? "speaking" : ""} ${!pl.alive ? "dead" : ""}">
+            <div>
+              <div class="pad-seat-num">${pl.id} 号</div>
+              <div class="pad-seat-name">${pl.name}</div>
+            </div>
+            ${badge}
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("phase-rail").innerHTML = PHASES.map((ph, idx) =>
+        `<button class="phase-chip ${idx === state.phaseIdx ? "active" : ""}" data-pidx="${idx}" type="button">${ph.label}</button>`
+      ).join("");
+      document.querySelectorAll(".phase-chip").forEach((b) => {
+        b.onclick = () => { state.phaseIdx = Number(b.dataset.pidx); state.selectedSeat = null; state.witchPoisonMode = false; autoAlignRoleForDemo(); render(); };
+      });
+
+      // 2. 更新手机端
+      document.querySelectorAll(".role-pill").forEach((b) => b.classList.toggle("active", b.dataset.r === state.role));
+      document.getElementById("phone-stage-mini").textContent = `${p.id === "speak" || p.id === "vote" ? "☀️ 白天" : "🌙 夜晚"} · ${p.label.slice(3)}`;
+      document.getElementById("phone-role-tag").textContent = `底牌：${ROLE_NAMES[state.role]}`;
+
+      renderPhoneAction(p);
+    }
+
+    // 切换阶段时自动切到对应演示角色（用户仍可手动点角色条看“非自己回合时手机多干净”）
+    function autoAlignRoleForDemo() {
+      const pid = PHASES[state.phaseIdx].id;
+      if (["wolf", "guard", "seer", "witch", "hunter"].includes(pid)) state.role = pid;
+    }
+
+    function markBadgeHtml(seatId) {
+      const m = state.marks[seatId];
+      if (m === "good") return `<span class="mark-tag mark-good">✅ 好人</span>`;
+      if (m === "wolf") return `<span class="mark-tag mark-wolf">🐺 踩狼</span>`;
+      if (m === "sus")  return `<span class="mark-tag mark-sus">❓ 存疑</span>`;
+      if (m === "god")  return `<span class="mark-tag mark-god">🛡️ 神职</span>`;
+      return "";
+    }
+
+    function renderPhoneAction(p) {
+      const head = document.getElementById("phone-action-head");
+      const title = document.getElementById("phone-action-title");
+      const desc = document.getElementById("phone-action-desc");
+      const palette = document.getElementById("mark-palette");
+      const grid = document.getElementById("phone-seat-grid");
+      const footer = document.getElementById("phone-footer");
+
+      palette.hidden = p.id !== "speak";
+      head.className = "phone-action-head";
+
+      // 情况 A：夜间非当前角色回合 → 极简等待防偷窥
+      const isNightSkill = ["wolf", "guard", "seer", "witch", "hunter"].includes(p.id);
+      const isMyTurn = p.id === state.role || p.id === "speak" || p.id === "vote";
+
+      if (isNightSkill && !isMyTurn) {
+        title.textContent = "🌙 请闭眼休息，等待他人行动";
+        desc.textContent = `当前是「${p.label.slice(3)}」阶段，你的身份是 ${ROLE_NAMES[state.role]}，无需操作。`;
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:42px 16px;color:var(--muted);border:1px dashed var(--border);border-radius:14px;">屏幕已暗化防窥 · 轮到你时会自动震动亮屏</div>`;
+        footer.innerHTML = `<button class="big-cta btn" onclick="document.getElementById('btn-next-phase').click()">（演示）直接推进到下一阶段</button>`;
+        return;
+      }
+
+      // 情况 B：按具体阶段渲染极简深度操作界面
+      let selectClass = "selected";
+      if (p.id === "wolf") {
+        head.classList.add("wolf");
+        title.textContent = "🔪 选择今晚袭击目标";
+        desc.textContent = "狼队友：5 号大伟（已意向指向 2 号）。点击座位确认刀人目标。";
+        selectClass = "selected-red";
+      } else if (p.id === "guard") {
+        head.classList.add("guard");
+        title.textContent = "🛡️ 选择今晚守护的玩家";
+        desc.textContent = `上一晚已守护 ${state.lastGuardId} 号，今晚不可连守（已自动置灰）。`;
+        selectClass = "selected-green";
+      } else if (p.id === "seer") {
+        head.classList.add("seer");
+        title.textContent = "🔮 选择一名玩家查验身份";
+        desc.textContent = "点击下方任意玩家并点底部按钮，将 3D 翻牌揭示其阵营并自动记录。";
+        selectClass = "selected-blue";
+      } else if (p.id === "witch") {
+        head.classList.add("witch");
+        title.textContent = state.witchPoisonMode ? "☠️ 请选择要毒杀的玩家" : `🧪 昨夜 ${state.wolfTarget} 号小李 被狼人袭击`;
+        desc.textContent = state.witchPoisonMode ? "点击下方任意存活玩家并确认泼毒。" : "可选择使用解药救活，或切换毒药带走一人，也可以直接跳过。";
+        selectClass = "selected-red";
+      } else if (p.id === "speak") {
+        title.textContent = "📝 听发言 · 随手做私密标记";
+        desc.textContent = "先选下方标记笔，再点任意玩家即可记录怀疑对象（仅自己手机可见）。";
+      } else if (p.id === "vote") {
+        title.textContent = "🗳️ 放逐投票";
+        desc.textContent = state.votedSeat ? `你已投给 ${state.votedSeat} 号（大屏已显示「已投票」），等待亮票。` : "点击你认为的狼人，按底部大按钮提交投票。";
+        selectClass = "selected-red";
+      } else if (p.id === "hunter") {
+        head.classList.add("wolf");
+        title.textContent = "🔫 猎人开枪带人";
+        desc.textContent = "你已出局且未中毒！点击下方任意玩家开枪带走，或放弃开枪。";
+        selectClass = "selected-red";
+      }
+
+      // 渲染 6 人大按钮网格
+      grid.innerHTML = PLAYERS.map((pl) => {
+        const disabled =
+          !pl.alive ||
+          (p.id === "guard" && pl.id === state.lastGuardId) ||
+          (p.id === "seer" && pl.id === 3) ||
+          (p.id === "hunter" && pl.id === 3) ||
+          (p.id === "witch" && !state.witchPoisonMode);
+
+        const isSel = state.selectedSeat === pl.id;
+        const extraHint =
+          p.id === "wolf" && pl.id === 5 ? `<span class="mark-tag mark-wolf">狼队友</span>` :
+          p.id === "guard" && pl.id === state.lastGuardId ? `<span class="mark-tag mark-sus">昨晚守过</span>` :
+          markBadgeHtml(pl.id);
+
+        return `
+          <button class="p-seat-btn ${isSel ? selectClass : ""} ${disabled ? "disabled" : ""}" data-sid="${pl.id}" type="button">
+            <div class="p-seat-top">
+              <span class="p-seat-no">${pl.id} 号</span>
+              ${extraHint}
+            </div>
+            <div class="p-seat-name">${pl.name}</div>
+          </button>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".p-seat-btn").forEach((b) => {
+        b.onclick = () => {
+          const sid = Number(b.dataset.sid);
+          if (p.id === "speak") {
+            if (state.activeMarkTool === "clear") delete state.marks[sid];
+            else state.marks[sid] = state.activeMarkTool;
+            render();
+            return;
+          }
+          state.selectedSeat = state.selectedSeat === sid ? null : sid;
+          render();
+        };
+      });
+
+      // 渲染底部超大操作按钮
+      if (p.id === "wolf") {
+        footer.innerHTML = `<button class="big-cta btn-red" id="cta-main" ${!state.selectedSeat ? "disabled" : ""}>🔪 确认今晚袭击 ${state.selectedSeat ? state.selectedSeat + " 号" : ""}</button>`;
+        footer.querySelector("#cta-main").onclick = () => {
+          state.wolfTarget = state.selectedSeat;
+          state.padLog = `🐺 狼人阵营已完成行动（大屏隐藏目标）`;
+          alert(`已锁定今晚袭击 ${state.selectedSeat} 号！大屏只提示「狼人已完成行动」，不会暴露目标。`);
+          render();
+        };
+      } else if (p.id === "guard") {
+        footer.innerHTML = `<button class="big-cta btn-green" id="cta-main" ${!state.selectedSeat ? "disabled" : ""}>🛡️ 确认守护 ${state.selectedSeat ? state.selectedSeat + " 号" : ""}</button>`;
+        footer.querySelector("#cta-main").onclick = () => {
+          state.padLog = `🛡️ 守卫已完成守护`;
+          alert(`今晚已守护 ${state.selectedSeat} 号！`);
+          render();
+        };
+      } else if (p.id === "seer") {
+        footer.innerHTML = `<button class="big-cta btn-blue" id="cta-main" ${!state.selectedSeat ? "disabled" : ""}>🔮 查验 ${state.selectedSeat ? state.selectedSeat + " 号" : ""} 身份</button>`;
+        footer.querySelector("#cta-main").onclick = () => openSeerResult(state.selectedSeat);
+      } else if (p.id === "witch") {
+        if (state.witchPoisonMode) {
+          footer.innerHTML = `
+            <button class="big-cta btn-red" id="cta-poison-ok" ${!state.selectedSeat ? "disabled" : ""}>☠️ 确认毒杀 ${state.selectedSeat ? state.selectedSeat + " 号" : ""}</button>
+            <button class="btn" id="cta-poison-cancel">返回</button>
+          `;
+          footer.querySelector("#cta-poison-ok").onclick = () => {
+            state.witchPoisonUsed = true;
+            state.witchPoisonMode = false;
+            state.padLog = `🧪 女巫已完成行动`;
+            alert(`已对 ${state.selectedSeat} 号使用毒药！`);
+            render();
+          };
+          footer.querySelector("#cta-poison-cancel").onclick = () => { state.witchPoisonMode = false; state.selectedSeat = null; render(); };
+        } else {
+          footer.innerHTML = `
+            <div class="cta-row">
+              <button class="big-cta btn-green" id="cta-heal" ${state.witchHealUsed ? "disabled" : ""}>🧪 救 ${state.wolfTarget} 号${state.witchHealUsed ? "(已用)" : ""}</button>
+              <button class="big-cta btn-red" id="cta-poison" ${state.witchPoisonUsed ? "disabled" : ""}>☠️ 使用毒药${state.witchPoisonUsed ? "(已用)" : ""}</button>
+            </div>
+            <button class="btn" id="cta-skip">本晚不用药 · 跳过</button>
+          `;
+          footer.querySelector("#cta-heal").onclick = () => { state.witchHealUsed = true; state.padLog = "🧪 女巫已完成行动"; alert(`已使用解药救活 ${state.wolfTarget} 号！`); render(); };
+          footer.querySelector("#cta-poison").onclick = () => { state.witchPoisonMode = true; state.selectedSeat = null; render(); };
+          footer.querySelector("#cta-skip").onclick = () => { state.padLog = "🧪 女巫已完成行动"; render(); };
+        }
+      } else if (p.id === "speak") {
+        footer.innerHTML = `<button class="big-cta btn-gold" id="cta-main">进入放逐投票 ➡</button>`;
+        footer.querySelector("#cta-main").onclick = () => { state.phaseIdx = 5; state.selectedSeat = null; render(); };
+      } else if (p.id === "vote") {
+        footer.innerHTML = `<button class="big-cta btn-red" id="cta-main" ${!state.selectedSeat ? "disabled" : ""}>🗳️ 确认投票放逐 ${state.selectedSeat ? state.selectedSeat + " 号" : ""}</button>`;
+        footer.querySelector("#cta-main").onclick = () => {
+          state.votedSeat = state.selectedSeat;
+          state.padLog = `🗳️ 全员 6/6 已完成投票！大屏准备亮票`;
+          alert(`已投票放逐 ${state.selectedSeat} 号！看左侧大屏，3号已变绿「已投票」。`);
+          render();
+        };
+      } else if (p.id === "hunter") {
+        footer.innerHTML = `
+          <button class="big-cta btn-red" id="cta-shoot" ${!state.selectedSeat ? "disabled" : ""}>🔫 开枪带走 ${state.selectedSeat ? state.selectedSeat + " 号" : ""}</button>
+          <button class="btn" id="cta-pass">放弃开枪</button>
+        `;
+        footer.querySelector("#cta-shoot").onclick = () => {
+          const target = PLAYERS.find((x) => x.id === state.selectedSeat);
+          if (target) target.alive = false;
+          state.padLog = `🔫 猎人开枪带走了 ${state.selectedSeat} 号！`;
+          render();
+        };
+        footer.querySelector("#cta-pass").onclick = () => { state.padLog = "🔫 猎人选择放弃开枪"; render(); };
+      }
+    }
+
+    function openSeerResult(seatId) {
+      const target = PLAYERS.find((x) => x.id === seatId);
+      const isWolf = target && target.realRole === "wolf";
+      document.getElementById("seer-target-label").textContent = `正在查验 ${seatId} 号 ${target.name}...`;
+      const back = document.getElementById("seer-back-face");
+      back.className = "seer-face seer-back " + (isWolf ? "is-wolf" : "is-good");
+      document.getElementById("seer-result-text").textContent = isWolf ? "🐺 狼人（查杀）" : "✅ 好人（金水）";
+      state.marks[seatId] = isWolf ? "wolf" : "good";
+      state.padLog = "🔮 预言家已完成查验";
+
+      const card = document.getElementById("seer-flip-card");
+      card.classList.remove("flipped");
+      document.getElementById("seer-modal").hidden = false;
+      setTimeout(() => card.classList.add("flipped"), 350);
+      render();
+    }
+
+    // 绑定控制栏
+    document.getElementById("btn-next-phase").onclick = () => {
+      state.phaseIdx = (state.phaseIdx + 1) % PHASES.length;
+      state.selectedSeat = null;
+      state.witchPoisonMode = false;
+      autoAlignRoleForDemo();
+      render();
+    };
+    document.getElementById("btn-toggle-pad").onclick = (e) => {
+      state.phoneOnly = !state.phoneOnly;
+      document.getElementById("split-stage").classList.toggle("phone-only", state.phoneOnly);
+      e.target.textContent = state.phoneOnly ? "纯手机模式（无大屏）" : "双端同框（有大屏）";
+    };
+    document.querySelectorAll(".role-pill").forEach((b) => {
+      b.onclick = () => { state.role = b.dataset.r; state.selectedSeat = null; render(); };
+    });
+    document.querySelectorAll(".mark-pick").forEach((b) => {
+      b.onclick = () => {
+        state.activeMarkTool = b.dataset.mk;
+        document.querySelectorAll(".mark-pick").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+      };
+    });
+    document.getElementById("seer-flip-box").onclick = () => document.getElementById("seer-flip-card").classList.toggle("flipped");
+    document.getElementById("seer-close").onclick = () => { document.getElementById("seer-modal").hidden = true; };
+
+    render();
+  </script>
+</body>
+</html>

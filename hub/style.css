@@ -395,9 +395,9 @@ html[data-skin="combat"] .cat-tile.active {
   gap: 18px;
 }
 .card-shelf.featured {
-  grid-template-columns: repeat(2, minmax(230px, 310px));
+  grid-template-columns: repeat(3, minmax(210px, 280px));
   justify-content: center;
-  gap: 28px;
+  gap: 24px;
 }
 
 .flip-scene {

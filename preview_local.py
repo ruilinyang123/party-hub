@@ -118,6 +118,14 @@ def _serialize_poll(room):
     }
 
 
+def _next_seat(room):
+    used = {p.get("seat") for p in room["players"].values() if not p.get("isVirtual") and p.get("seat")}
+    s = 1
+    while s in used:
+        s += 1
+    return s
+
+
 def _serialize_room(room):
     if "stage" not in room:
         room["stage"] = _default_stage()
@@ -147,6 +155,7 @@ def _serialize_room(room):
         players.append({
             "id": p["id"], "name": p["name"], "avatar": p["avatar"], "color": p["color"],
             "isHost": p["id"] == room["hostPlayerId"], "isVirtual": bool(p.get("isVirtual")),
+            "seat": p.get("seat"),
             "joinedAt": p["joinedAt"], "chips": chips, "net": net,
         })
     players.sort(key=lambda x: (-x["chips"], x["joinedAt"]))
@@ -227,6 +236,11 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Location", "/ledger/")
             self.end_headers()
             return
+        if clean == "/play":
+            self.send_response(301)
+            self.send_header("Location", "/play/")
+            self.end_headers()
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -246,6 +260,7 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                 "color": prof["color"],
                 "token": token,
                 "isVirtual": False,
+                "seat": 1,
                 "joinedAt": int(time.time() * 1000),
             }
             room = {
@@ -284,6 +299,7 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                     "color": prof["color"],
                     "token": token,
                     "isVirtual": False,
+                    "seat": _next_seat(room),
                     "joinedAt": int(time.time() * 1000),
                 }
                 room["players"][pid] = player
@@ -466,6 +482,8 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
         clean = urllib.parse.urlsplit(path).path
         if clean in ("/ledger", "/ledger/"):
             target = BASE / "hub" / "ledger.html"
+        elif clean in ("/play", "/play/"):
+            target = BASE / "hub" / "play.html"
         elif clean.startswith("/games/"):
             rel = clean[len("/games/"):].lstrip("/")
             target = BASE / "static-games" / rel

@@ -5,6 +5,7 @@ const path = require("path");
 const cors = require("cors");
 const express = require("express");
 const { Server } = require("socket.io");
+const gamesEngine = require("./games-engine");
 
 const PORT = Number(process.env.PORT || 3020);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -202,6 +203,13 @@ function serializePoll(room) {
   };
 }
 
+function nextFreeSeat(room) {
+  const used = new Set(Object.values(room.players).filter((p) => !p.isVirtual && p.seat).map((p) => p.seat));
+  let s = 1;
+  while (used.has(s)) s++;
+  return s;
+}
+
 function serializeRoom(room) {
   if (!room.stage) room.stage = defaultStage();
   const balances = computeBalances(room);
@@ -218,6 +226,7 @@ function serializeRoom(room) {
         color: p.color,
         isHost: p.id === room.hostPlayerId,
         isVirtual: Boolean(p.isVirtual),
+        seat: p.seat || null,
         joinedAt: p.joinedAt,
         chips,
         net,
@@ -305,6 +314,7 @@ app.post("/api/rooms", (req, res) => {
     color: profile.color,
     token,
     isVirtual: false,
+    seat: 1,
     joinedAt: Date.now(),
   };
 
@@ -385,6 +395,7 @@ app.post("/api/rooms/:code/join", (req, res) => {
     color: profile.color,
     token: newToken,
     isVirtual: false,
+    seat: nextFreeSeat(room),
     joinedAt: Date.now(),
   };
 
@@ -737,6 +748,79 @@ app.post("/api/rooms/:code/poll/vote", (req, res) => {
   saveStore();
   broadcastRoom(room);
   res.json({ room: serializeRoom(room) });
+});
+
+// 13. 调整顺时针座位号 / 打乱座位
+app.patch("/api/rooms/:code/seat", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.body?.token;
+  const actor = findPlayerByToken(room, token);
+  if (!actor) return res.status(401).json({ error: "请先加入房间" });
+
+  const { seat, shuffle } = req.body || {};
+  const realPlayers = Object.values(room.players).filter((p) => !p.isVirtual);
+  if (shuffle) {
+    const nums = realPlayers.map((_, i) => i + 1).sort(() => Math.random() - 0.5);
+    realPlayers.forEach((p, i) => { p.seat = nums[i]; });
+  } else {
+    const targetSeat = Math.max(1, Math.min(20, Number(seat) || 1));
+    const occupant = realPlayers.find((p) => p.seat === targetSeat && p.id !== actor.id);
+    if (occupant) occupant.seat = actor.seat || nextFreeSeat(room);
+    actor.seat = targetSeat;
+  }
+  saveStore();
+  broadcastRoom(room);
+  io.to(`room:${room.code}`).emit("gamePing", { code: room.code, version: Date.now() });
+  res.json({ room: serializeRoom(room) });
+});
+
+// 14. 获取当前联机游戏（严格按身份裁剪，大屏加 ?view=screen）
+app.get("/api/rooms/:code/game", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.query.token;
+  const actor = findPlayerByToken(room, token);
+  const isScreen = req.query.view === "screen";
+  const game = gamesEngine.serializeGameForViewer(room, actor ? actor.id : null, isScreen);
+  res.json({ game, room: serializeRoom(room) });
+});
+
+// 15. 启动一款原生联机游戏
+app.post("/api/rooms/:code/game/start", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.body?.token;
+  const actor = findPlayerByToken(room, token);
+  if (!actor) return res.status(401).json({ error: "请先加入房间" });
+
+  try {
+    const { gameType, options } = req.body || {};
+    const g = gamesEngine.startGame(room, gameType, options || {});
+    saveStore();
+    io.to(`room:${room.code}`).emit("gamePing", { code: room.code, version: g.version });
+    res.status(201).json({ game: gamesEngine.serializeGameForViewer(room, actor.id, false) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 16. 提交联机游戏动作（投票、任务、提示词、画一笔、抓包等）
+app.post("/api/rooms/:code/game/action", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.body?.token;
+  const actor = findPlayerByToken(room, token);
+  if (!actor) return res.status(401).json({ error: "请先加入房间" });
+
+  try {
+    const g = gamesEngine.handleGameAction(room, actor, req.body || {});
+    saveStore();
+    io.to(`room:${room.code}`).emit("gamePing", { code: room.code, version: g ? g.version : 0 });
+    res.json({ game: gamesEngine.serializeGameForViewer(room, actor.id, false) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 server.listen(PORT, "0.0.0.0", () => {

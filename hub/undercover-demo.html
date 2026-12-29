@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>谁是卧底 · 大屏引导 + 手机极简操控 交互 Demo</title>
+  <style>
+    :root {
+      --bg: #120d0e;
+      --panel: #1b1416;
+      --panel-2: #241b1e;
+      --border: rgba(212, 184, 134, 0.25);
+      --border-strong: rgba(212, 184, 134, 0.65);
+      --text: #f4eee4;
+      --muted: #a3958b;
+      --gold: #e0be82;
+      --red: #d93848;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+    .serif { font-family: "Songti SC", "STSong", Georgia, serif; letter-spacing: 0.05em; }
+
+    .demo-bar {
+      position: sticky; top: 0; z-index: 40;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 18px;
+      background: rgba(18, 13, 14, 0.95);
+      border-bottom: 1px solid var(--border);
+    }
+    .demo-title { font-size: 16px; font-weight: 800; color: var(--gold); }
+    .demo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.16s;
+    }
+    .btn:hover { border-color: var(--border-strong); }
+    .btn:active { transform: scale(0.97); }
+    .btn-gold { background: var(--gold); color: #1b120e; border-color: transparent; }
+    .btn-red { background: var(--red); color: #fff; border-color: transparent; }
+    .btn-green { background: #16a34a; color: #fff; border-color: transparent; }
+    .btn.active { border-color: var(--gold); color: var(--gold); background: rgba(224, 190, 130, 0.15); }
+
+    .split-stage {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1.25fr 400px;
+      gap: 22px;
+      align-items: start;
+    }
+    .split-stage.phone-only { grid-template-columns: 400px; justify-content: center; }
+    .split-stage.phone-only .pad-frame { display: none; }
+
+    /* ========== 左侧：Pad 大屏公屏 ========== */
+    .pad-frame {
+      background: #171113;
+      border: 2px solid rgba(212, 184, 134, 0.35);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .pad-bezel {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 18px; background: #0e0a0b;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 12px; color: var(--muted);
+    }
+    .pad-screen {
+      padding: 22px; min-height: 620px;
+      background: radial-gradient(circle at 50% 0%, rgba(180, 42, 48, 0.25), #150f11 66%);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+    }
+
+    .pad-hero {
+      display: flex; align-items: center; gap: 18px;
+      padding: 18px; border-radius: 16px;
+      background: rgba(0, 0, 0, 0.34); border: 1px solid var(--border);
+    }
+    .pad-hero-art {
+      width: 92px; height: 122px; object-fit: cover;
+      border-radius: 10px; border: 1.5px solid var(--gold); flex-shrink: 0;
+    }
+    .pad-kicker { font-size: 12px; color: var(--gold); letter-spacing: 0.14em; font-weight: 800; }
+    .pad-title { font-size: 27px; font-weight: 900; margin: 4px 0 6px; }
+    .pad-guide { font-size: 14px; color: #d3c7be; }
+    .pad-timer {
+      margin-left: auto; font-size: 36px; font-weight: 900; font-variant-numeric: tabular-nums;
+      color: var(--gold); padding: 8px 16px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.35);
+    }
+
+    /* 大屏 6 人座位席 + OUT 红色印章 */
+    .pad-seats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .pad-seat {
+      position: relative; padding: 15px 14px; border-radius: 12px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
+      display: flex; align-items: center; justify-content: space-between;
+      transition: all 0.25s;
+    }
+    .pad-seat.speaking { border-color: var(--gold); background: rgba(224, 190, 130, 0.14); }
+    .pad-seat.dead { opacity: 0.5; filter: grayscale(0.75); }
+    .pad-seat-num { font-size: 12px; color: var(--gold); font-weight: 800; }
+    .pad-seat-name { font-size: 16px; font-weight: 800; }
+    .pad-badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      background: rgba(255,255,255,0.08); color: var(--muted); font-weight: 700;
+    }
+    .pad-badge.ok { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
+    .pad-badge.speaking { background: rgba(224, 190, 130, 0.25); color: var(--gold); }
+    .out-stamp {
+      position: absolute; right: 12px; top: 50%;
+      transform: translateY(-50%) rotate(-12deg);
+      border: 2.5px solid var(--red); color: var(--red);
+      font-size: 14px; font-weight: 900; letter-spacing: 0.14em;
+      padding: 1px 8px; border-radius: 4px; background: rgba(18, 12, 13, 0.85);
+    }
+
+    /* 大屏亮票柱状区 */
+    .reveal-box {
+      padding: 16px; border-radius: 14px;
+      background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border);
+    }
+    .bar-row { margin-bottom: 10px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    .bar-track { height: 11px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--red)); }
+
+    .phase-rail {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .phase-chip {
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.28); color: var(--muted);
+      cursor: pointer;
+    }
+    .phase-chip.active { background: var(--gold); color: #1b120e; border-color: transparent; }
+
+    /* ========== 右侧：玩家手机极简大按钮终端 ========== */
+    .phone-frame {
+      background: #140f11; border: 3px solid #35282c; border-radius: 34px;
+      overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .phone-notch {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 18px 8px; background: #0c0809;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 11px; color: var(--muted);
+    }
+    .phone-role-bar {
+      display: flex; gap: 6px; padding: 8px 12px;
+      background: #191214; border-bottom: 1px solid var(--border);
+    }
+    .role-pill {
+      flex: 1; padding: 6px 6px; border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.12); background: transparent;
+      color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .role-pill.active { background: var(--gold); color: #1b120e; border-color: transparent; }
+
+    .phone-body {
+      padding: 14px; min-height: 580px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    }
+
+    .phone-status-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--panel-2); border: 1px solid var(--border);
+    }
+    .peek-btn {
+      border: 1px solid var(--border-strong); background: rgba(224, 190, 130, 0.14);
+      color: var(--gold); font-size: 12px; font-weight: 800; padding: 4px 10px;
+      border-radius: 8px; cursor: pointer; user-select: none;
+    }
+
+    .phone-action-head {
+      padding: 12px 14px; border-radius: 12px;
+      background: rgba(255,255,255,0.03); border-left: 3px solid var(--gold);
+    }
+    .phone-action-title { font-size: 16px; font-weight: 900; margin-bottom: 3px; }
+    .phone-action-desc { font-size: 12.5px; color: #cdc0b7; }
+
+    /* 手机端 3D 机密翻牌看词 */
+    .secret-scene { width: 250px; height: 330px; perspective: 1200px; margin: 6px auto; cursor: pointer; }
+    .secret-card {
+      width: 100%; height: 100%; position: relative;
+      transform-style: preserve-3d; transition: transform 0.65s var(--ease);
+      border-radius: 18px; box-shadow: 0 18px 36px rgba(0,0,0,0.55);
+    }
+    .secret-card.flipped { transform: rotateY(180deg); }
+    .secret-face {
+      position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+      border-radius: 18px; border: 1.5px solid var(--border-strong); overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center;
+    }
+    .secret-front {
+      background: linear-gradient(180deg, rgba(16,11,12,0.28), rgba(16,11,12,0.94) 84%), url('/assets/cards/undercover.jpg') center/cover;
+      justify-content: flex-end; padding-bottom: 26px;
+    }
+    .secret-back {
+      transform: rotateY(180deg);
+      background: #f5efe2; color: #1f1a15;
+      box-shadow: inset 0 0 0 10px #f5efe2, inset 0 0 0 11.5px rgba(139, 98, 48, 0.45);
+    }
+    .secret-stamp {
+      position: absolute; top: 24px;
+      border: 2px solid #a83232; color: #a83232;
+      font-size: 11px; font-weight: 900; letter-spacing: 0.2em;
+      padding: 2px 9px; transform: rotate(-4deg);
+    }
+    .secret-word { font-size: 38px; font-weight: 900; color: #1b1611; letter-spacing: 0.08em; }
+
+    /* 手机大按钮座位网格 */
+    .mark-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .mark-pick {
+      padding: 8px 4px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.12);
+      background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .mark-pick.active { border-color: var(--gold); background: rgba(224, 190, 130, 0.18); color: var(--gold); }
+
+    .phone-seat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .p-seat-btn {
+      padding: 14px 12px; border-radius: 14px; min-height: 78px;
+      border: 1.5px solid rgba(255,255,255,0.1); background: var(--panel-2);
+      color: var(--text); text-align: left; cursor: pointer;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .p-seat-btn.selected-red { border-color: var(--red); background: rgba(217, 56, 72, 0.22); box-shadow: 0 0 0 1px var(--red); }
+    .p-seat-btn.disabled { opacity: 0.36; pointer-events: none; }
+    .p-seat-top { display: flex; justify-content: space-between; align-items: center; }
+    .p-seat-no { font-size: 12px; font-weight: 800; color: var(--gold); }
+    .p-seat-name { font-size: 16px; font-weight: 800; }
+
+    .mark-tag { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; }
+    .mark-civ { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
+    .mark-spy { background: rgba(217, 56, 72, 0.28); color: #ff7b89; }
+    .mark-sus { background: rgba(245, 158, 11, 0.24); color: #fbbf24; }
+
+    .phone-footer { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .big-cta {
+      width: 100%; padding: 14px; border-radius: 12px; border: none;
+      font-size: 16px; font-weight: 900; cursor: pointer;
+    }
+    .big-cta:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    @media (max-width: 960px) {
+      .split-stage { grid-template-columns: 1fr; }
+      .phone-frame { max-width: 410px; margin: 0 auto; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="demo-bar">
+    <div class="demo-title serif">谁是卧底 · 大屏引导 + 手机极简操控 Demo</div>
+    <div class="demo-controls">
+      <button class="btn active" id="btn-toggle-pad" type="button">双端同框（有大屏）</button>
+      <button class="btn btn-gold" id="btn-next-phase" type="button">推进下一阶段 ➡</button>
+      <a class="btn" href="/werewolf-demo.html">看狼人杀 Demo</a>
+      <a class="btn" href="/">返回大厅</a>
+    </div>
+  </header>
+
+  <main class="split-stage" id="split-stage">
+    <!-- 左侧：Pad 大屏 -->
+    <section class="pad-frame">
+      <div class="pad-bezel">
+        <span>📺 安卓 Pad 公屏视角（只看发言顺序、倒计时与投票结果）</span>
+        <span>房号 2027 · 6人局（4平民+1卧底+1白板）</span>
+      </div>
+      <div class="pad-screen">
+        <div>
+          <div class="pad-hero">
+            <img class="pad-hero-art" src="/assets/cards/undercover.jpg" alt="" />
+            <div>
+              <div class="pad-kicker" id="pad-kicker">ROUND 1 · 机密发词</div>
+              <div class="pad-title serif" id="pad-title">请全员在手机翻牌查看词语</div>
+              <div class="pad-guide" id="pad-guide">按顺时针物理座位入座；本局随机抽中 4 号可可率先描述。</div>
+            </div>
+            <div class="pad-timer" id="pad-timer">00:30</div>
+          </div>
+
+          <div style="margin-top:18px;">
+            <div style="font-size:13px;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between;">
+              <span>圆桌 6 人实时状态（起始发言位：4 号顺时针）</span>
+              <span id="pad-live-log" style="color:var(--gold);">已看词 5 / 6 人</span>
+            </div>
+            <div class="pad-seats" id="pad-seats"></div>
+          </div>
+
+          <div id="pad-extra" style="margin-top:16px;"></div>
+        </div>
+
+        <div class="phase-rail" id="phase-rail"></div>
+      </div>
+    </section>
+
+    <!-- 右侧：玩家手机 -->
+    <section class="phone-frame">
+      <div class="phone-notch">
+        <span>📱 玩家手机视角（3号 · 阿明）</span>
+        <span>无大屏也可独立游玩</span>
+      </div>
+
+      <!-- 切换扮演的底牌身份 -->
+      <div class="phone-role-bar" id="phone-role-bar">
+        <button class="role-pill active" data-r="civ" type="button">平民（拿铁）</button>
+        <button class="role-pill" data-r="spy" type="button">卧底（摩卡）</button>
+        <button class="role-pill" data-r="blank" type="button">白板（无词）</button>
+      </div>
+
+      <div class="phone-body">
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="phone-status-strip">
+            <div style="font-size:13px;font-weight:800;color:var(--gold);" id="phone-stage-mini">第 1 轮 · 翻牌看词</div>
+            <button class="peek-btn" id="btn-peek-word" type="button">👁️ 按住偷看词</button>
+          </div>
+
+          <div class="phone-action-head">
+            <div class="phone-action-title" id="phone-action-title">翻开你的机密档案</div>
+            <div class="phone-action-desc" id="phone-action-desc">点击下方卡片 3D 翻转查看词语，记住后再点翻回防偷看。</div>
+          </div>
+
+          <div id="phone-main-area"></div>
+        </div>
+
+        <div class="phone-footer" id="phone-footer"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PLAYERS = [
+      { id: 1, name: "老张", role: "civ", word: "拿铁", alive: true },
+      { id: 2, name: "小李", role: "civ", word: "拿铁", alive: true },
+      { id: 3, name: "阿明(我)", role: "civ", word: "拿铁", alive: true },
+      { id: 4, name: "可可", role: "blank", word: "（白板）", alive: true },
+      { id: 5, name: "大伟", role: "spy", word: "摩卡", alive: true },
+      { id: 6, name: "思思", role: "civ", word: "拿铁", alive: true },
+    ];
+
+    const PHASES = [
+      { id: "deal",   label: "1. 翻牌看词", kicker: "ROUND 1 · 机密发词", title: "请全员在手机翻牌查看词语", guide: "记住自己的词语后点击「已记住」；本局随机抽中 4 号可可先发言。", timer: "00:30" },
+      { id: "speak",  label: "2. 描述 & 标记", kicker: "ROUND 1 · 轮流描述", title: "当前发言：4 号可可（顺时针）", guide: "每人用一句话描述词语，不能含原词字；听发言时可在手机随手标记怀疑对象。", timer: "00:25" },
+      { id: "vote",   label: "3. 投票揪卧底", kicker: "ROUND 1 · 全员投票", title: "请在手机选出你怀疑的卧底", guide: "全员投完后大屏统一亮票，得票最高者出局盖章！", timer: "00:20" },
+      { id: "reveal", label: "4. 亮票 & 盖章", kicker: "RESULT · 放逐结果", title: "5 号大伟 4 票出局 · 身份：卧底！", guide: "精准揪出卧底，平民阵营获胜！可一键为获胜方记筹码积分。", timer: "DONE" },
+    ];
+
+    const MY_WORDS = {
+      civ:   { word: "拿铁", sub: "（你的词语，切勿读出原字）" },
+      spy:   { word: "摩卡", sub: "（你的词语，切勿读出原字）" },
+      blank: { word: "你是白板", sub: "（没有词语！靠听别人描述蒙混过关）" },
+    };
+
+    const state = {
+      phaseIdx: 0,
+      myRole: "civ",
+      cardFlipped: false,
+      readyConfirmed: false,
+      activeMark: "spy",
+      marks: { 5: "spy", 4: "sus" },
+      selectedVote: null,
+      votedTarget: null,
+      phoneOnly: false,
+    };
+
+    function render() {
+      const p = PHASES[state.phaseIdx];
+      document.getElementById("pad-kicker").textContent = p.kicker;
+      document.getElementById("pad-title").textContent = p.title;
+      document.getElementById("pad-guide").textContent = p.guide;
+      document.getElementById("pad-timer").textContent = p.timer;
+
+      const logEl = document.getElementById("pad-live-log");
+      if (p.id === "deal") logEl.textContent = `已确认看词 ${state.readyConfirmed ? 6 : 5} / 6 人`;
+      else if (p.id === "speak") logEl.textContent = "顺时针发言进行中 · 4 → 5 → 6 → 1 → 2 → 3";
+      else if (p.id === "vote") logEl.textContent = `已投票 ${state.votedTarget ? 6 : 5} / 6 人`;
+      else logEl.textContent = "平民阵营胜利！平民词「拿铁」 vs 卧底词「摩卡」";
+
+      // 大屏座位墙
+      document.getElementById("pad-seats").innerHTML = PLAYERS.map((pl) => {
+        const isOut = p.id === "reveal" && pl.id === 5;
+        const isSpk = p.id === "speak" && pl.id === 4;
+        let badge = `<span class="pad-badge">存活</span>`;
+        if (p.id === "deal") badge = (pl.id !== 3 || state.readyConfirmed) ? `<span class="pad-badge ok">已看词</span>` : `<span class="pad-badge">看词中</span>`;
+        else if (isSpk) badge = `<span class="pad-badge speaking">描述中</span>`;
+        else if (p.id === "vote") badge = (pl.id !== 3 || state.votedTarget) ? `<span class="pad-badge ok">已投票</span>` : `<span class="pad-badge">思考中</span>`;
+        else if (isOut) badge = "";
+        return `
+          <div class="pad-seat ${isSpk ? "speaking" : ""} ${isOut ? "dead" : ""}">
+            <div>
+              <div class="pad-seat-num">${pl.id} 号</div>
+              <div class="pad-seat-name">${pl.name}</div>
+            </div>
+            ${badge}
+            ${isOut ? `<div class="out-stamp">OUT · 卧底</div>` : ""}
+          </div>
+        `;
+      }).join("");
+
+      // 大屏亮票结果区
+      const extra = document.getElementById("pad-extra");
+      if (p.id === "reveal") {
+        extra.innerHTML = `
+          <div class="reveal-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <strong class="serif" style="font-size:17px;color:var(--gold);">大屏亮票结果</strong>
+              <button class="btn btn-gold" onclick="alert('已给获胜阵营（平民）每人 +10 筹码！')">🪙 给获胜方记 +10 筹码</button>
+            </div>
+            <div class="bar-row">
+              <div class="bar-head"><span>5 号 大伟（卧底 · 摩卡）</span><span style="color:var(--red)">4 票 · OUT</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:100%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-head"><span>4 号 可可（白板）</span><span style="color:var(--gold)">2 票</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:50%"></div></div>
+            </div>
+          </div>
+        `;
+      } else {
+        extra.innerHTML = "";
+      }
+
+      // 大屏底部阶段条
+      document.getElementById("phase-rail").innerHTML = PHASES.map((ph, idx) =>
+        `<button class="phase-chip ${idx === state.phaseIdx ? "active" : ""}" data-pidx="${idx}" type="button">${ph.label}</button>`
+      ).join("");
+      document.querySelectorAll(".phase-chip").forEach((b) => {
+        b.onclick = () => { state.phaseIdx = Number(b.dataset.pidx); render(); };
+      });
+
+      // 手机端渲染
+      document.querySelectorAll(".role-pill").forEach((b) => b.classList.toggle("active", b.dataset.r === state.myRole));
+      document.getElementById("phone-stage-mini").textContent = `第 1 轮 · ${p.label.slice(3)}`;
+      renderPhone(p);
+    }
+
+    function markHtml(id) {
+      const m = state.marks[id];
+      if (m === "civ") return `<span class="mark-tag mark-civ">✅ 像平民</span>`;
+      if (m === "spy") return `<span class="mark-tag mark-spy">🕵️ 像卧底</span>`;
+      if (m === "sus") return `<span class="mark-tag mark-sus">❓ 存疑</span>`;
+      return "";
+    }
+
+    function renderPhone(p) {
+      const title = document.getElementById("phone-action-title");
+      const desc = document.getElementById("phone-action-desc");
+      const area = document.getElementById("phone-main-area");
+      const footer = document.getElementById("phone-footer");
+      const info = MY_WORDS[state.myRole];
+
+      if (p.id === "deal") {
+        title.textContent = "🃏 翻开你的机密档案";
+        desc.textContent = "点击卡片 3D 翻开看词语，记住后再点翻回防偷看。";
+        area.innerHTML = `
+          <div class="secret-scene" id="secret-scene">
+            <div class="secret-card ${state.cardFlipped ? "flipped" : ""}">
+              <div class="secret-face secret-front">
+                <div class="serif" style="font-size:20px;font-weight:800;color:var(--gold);">3 号机密档案</div>
+                <div style="font-size:12px;color:#d6c7bc;margin-top:4px;">轻点翻开查看本局词语 ↻</div>
+              </div>
+              <div class="secret-face secret-back">
+                <div class="secret-stamp">TOP SECRET</div>
+                <div>
+                  <div style="font-size:12px;color:#7a6a58;margin-bottom:8px;">你的本局秘密词</div>
+                  <div class="secret-word serif">${info.word}</div>
+                  <div style="font-size:12px;color:#7a6a58;margin-top:10px;">${info.sub}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        area.querySelector("#secret-scene").onclick = () => { state.cardFlipped = !state.cardFlipped; render(); };
+        footer.innerHTML = `<button class="big-cta btn-gold" id="cta-ready">${state.readyConfirmed ? "✅ 已记住 · 进入轮流描述 ➡" : "✅ 我已记住词语"}</button>`;
+        footer.querySelector("#cta-ready").onclick = () => {
+          if (!state.readyConfirmed) { state.readyConfirmed = true; state.cardFlipped = false; render(); }
+          else { state.phaseIdx = 1; render(); }
+        };
+      } else if (p.id === "speak") {
+        title.textContent = "📝 听描述 · 大按钮做私密标记";
+        desc.textContent = "当前 4 号可可正在描述。先点标记笔，再点任意座位做记号（随时可点右上角偷看词）。";
+        area.innerHTML = `
+          <div class="mark-palette" style="margin-bottom:10px;">
+            <button class="mark-pick ${state.activeMark === "civ" ? "active" : ""}" data-mk="civ" type="button">✅ 像平民</button>
+            <button class="mark-pick ${state.activeMark === "spy" ? "active" : ""}" data-mk="spy" type="button">🕵️ 像卧底</button>
+            <button class="mark-pick ${state.activeMark === "sus" ? "active" : ""}" data-mk="sus" type="button">❓ 存疑</button>
+            <button class="mark-pick ${state.activeMark === "clear" ? "active" : ""}" data-mk="clear" type="button">🧹 清除</button>
+          </div>
+          <div class="phone-seat-grid">
+            ${PLAYERS.map((pl) => `
+              <button class="p-seat-btn ${pl.id === 3 ? "disabled" : ""}" data-sid="${pl.id}" type="button">
+                <div class="p-seat-top"><span class="p-seat-no">${pl.id} 号</span>${markHtml(pl.id)}</div>
+                <div class="p-seat-name">${pl.name}</div>
+              </button>
+            `).join("")}
+          </div>
+        `;
+        area.querySelectorAll(".mark-pick").forEach((b) => { b.onclick = () => { state.activeMark = b.dataset.mk; render(); }; });
+        area.querySelectorAll(".p-seat-btn").forEach((b) => {
+          b.onclick = () => {
+            const sid = Number(b.dataset.sid);
+            if (state.activeMark === "clear") delete state.marks[sid];
+            else state.marks[sid] = state.activeMark;
+            render();
+          };
+        });
+        footer.innerHTML = `<button class="big-cta btn-gold" id="cta-to-vote">全员描述完 · 进入投票 ➡</button>`;
+        footer.querySelector("#cta-to-vote").onclick = () => { state.phaseIdx = 2; render(); };
+      } else if (p.id === "vote") {
+        title.textContent = "🗳️ 投票选出卧底";
+        desc.textContent = state.votedTarget ? `你已投给 ${state.votedTarget} 号，等待大屏亮票！` : "点击你怀疑的人（自动带上你刚才听发言做的标记），按底部大按钮提交。";
+        area.innerHTML = `
+          <div class="phone-seat-grid">
+            ${PLAYERS.map((pl) => `
+              <button class="p-seat-btn ${state.selectedVote === pl.id ? "selected-red" : ""} ${pl.id === 3 ? "disabled" : ""}" data-sid="${pl.id}" type="button">
+                <div class="p-seat-top"><span class="p-seat-no">${pl.id} 号</span>${markHtml(pl.id)}</div>
+                <div class="p-seat-name">${pl.name}</div>
+              </button>
+            `).join("")}
+          </div>
+        `;
+        area.querySelectorAll(".p-seat-btn").forEach((b) => {
+          b.onclick = () => { const sid = Number(b.dataset.sid); state.selectedVote = state.selectedVote === sid ? null : sid; render(); };
+        });
+        footer.innerHTML = `<button class="big-cta btn-red" id="cta-vote" ${!state.selectedVote ? "disabled" : ""}>🗳️ 确认投票淘汰 ${state.selectedVote ? state.selectedVote + " 号" : ""}</button>`;
+        footer.querySelector("#cta-vote").onclick = () => { state.votedTarget = state.selectedVote; state.phaseIdx = 3; render(); };
+      } else {
+        title.textContent = "🎉 本局结束 · 平民胜利";
+        desc.textContent = "5 号大伟（卧底 · 摩卡）被精准揪出！";
+        area.innerHTML = `
+          <div style="padding:18px;border-radius:14px;background:var(--panel-2);border:1px solid var(--border);text-align:center;">
+            <div style="font-size:12px;color:var(--gold);margin-bottom:8px;">本局词对揭晓</div>
+            <div class="serif" style="font-size:24px;font-weight:900;">拿铁 <span style="color:var(--muted);font-size:14px;">vs</span> <span style="color:var(--red);">摩卡</span></div>
+            <div style="font-size:13px;color:var(--muted);margin-top:8px;">白板：4 号可可</div>
+          </div>
+        `;
+        footer.innerHTML = `<button class="big-cta btn-gold" id="cta-again">再来一局 ↻</button>`;
+        footer.querySelector("#cta-again").onclick = () => { state.phaseIdx = 0; state.readyConfirmed = false; state.votedTarget = null; state.selectedVote = null; render(); };
+      }
+    }
+
+    // 顶部偷看一眼按钮（按住显示，松手隐藏）
+    const peekBtn = document.getElementById("btn-peek-word");
+    const showPeek = () => { peekBtn.textContent = `词：${MY_WORDS[state.myRole].word}`; };
+    const hidePeek = () => { peekBtn.textContent = "👁️ 按住偷看词"; };
+    peekBtn.addEventListener("pointerdown", showPeek);
+    peekBtn.addEventListener("pointerup", hidePeek);
+    peekBtn.addEventListener("pointerleave", hidePeek);
+
+    document.getElementById("btn-next-phase").onclick = () => { state.phaseIdx = (state.phaseIdx + 1) % PHASES.length; render(); };
+    document.getElementById("btn-toggle-pad").onclick = (e) => {
+      state.phoneOnly = !state.phoneOnly;
+      document.getElementById("split-stage").classList.toggle("phone-only", state.phoneOnly);
+      e.target.textContent = state.phoneOnly ? "纯手机模式（无大屏）" : "双端同框（有大屏）";
+    };
+    document.querySelectorAll(".role-pill").forEach((b) => {
+      b.onclick = () => { state.myRole = b.dataset.r; render(); };
+    });
+
+    render();
+  </script>
+</body>
+</html>

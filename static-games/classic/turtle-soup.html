@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>深夜海龟汤 · PARTY HUB</title>
+  <style>
+    :root { --bg:#101318; --panel:#181d25; --gold:#d4b886; --red:#c93b3b; --text:#f2ede4; --muted:#95a0b0; --border:rgba(212,184,134,.25); }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:radial-gradient(circle at 50% 0%,rgba(44,62,95,.3),var(--bg) 60%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px; }
+    .wrap { width:100%; max-width:680px; display:flex; flex-direction:column; gap:14px; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; }
+    .back { color:var(--gold); text-decoration:none; font-size:13px; font-weight:700; padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel); }
+    .serif { font-family:"Songti SC",Georgia,serif; letter-spacing:.05em; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:22px; box-shadow:0 16px 36px rgba(0,0,0,.45); }
+    .kicker { font-size:12px; color:var(--gold); letter-spacing:.12em; font-weight:800; margin-bottom:8px; }
+    .soup-title { font-size:24px; font-weight:900; margin-bottom:12px; }
+    .soup-surface { font-size:17px; line-height:1.75; color:#ece6dc; padding:16px; border-radius:12px; background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.06); }
+    .answer-box { margin-top:14px; padding:16px; border-radius:12px; background:rgba(212,184,134,.1); border:1px dashed var(--gold); font-size:15px; line-height:1.7; color:#f7e8ca; display:none; }
+    .answer-box.show { display:block; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+    .btn { padding:13px; border-radius:11px; border:1px solid var(--border); background:rgba(255,255,255,.05); color:var(--text); font-size:14px; font-weight:800; cursor:pointer; user-select:none; }
+    .btn-gold { background:var(--gold); color:#15120e; border-color:transparent; }
+    .pills { display:flex; flex-wrap:wrap; gap:6px; }
+    .pill { padding:5px 10px; border-radius:7px; border:1px solid var(--border); background:var(--panel); color:var(--muted); font-size:12px; font-weight:700; cursor:pointer; }
+    .pill.active { background:var(--gold); color:#15120e; border-color:transparent; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back" href="/">← 返回大厅</a>
+      <span style="font-size:12px;color:var(--muted);">深夜海龟汤 · 4~6 人推理</span>
+    </div>
+
+    <div class="pills" id="soup-list"></div>
+
+    <div class="card">
+      <div class="kicker" id="soup-tag">精选 01 · 反转推理</div>
+      <h1 class="soup-title serif" id="soup-title">标题</h1>
+      <div class="soup-surface" id="soup-surface"></div>
+      <div class="answer-box" id="soup-answer"></div>
+
+      <div class="row">
+        <button class="btn btn-gold" id="btn-peek" type="button">👁️ 按住偷看汤底（主持用）</button>
+        <button class="btn" id="btn-toggle" type="button">🔓 彻底公开汤底</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="btn-prev" type="button">⬅ 上一题</button>
+        <button class="btn" id="btn-next" type="button">下一题 ➡</button>
+      </div>
+    </div>
+
+    <div style="font-size:12.5px;color:var(--muted);text-align:center;">
+      玩法：主持人看「汤底」，大家只能问主持人能用「是 / 不是 / 无关」回答的问题，一步步还原真相！
+    </div>
+  </div>
+
+  <script>
+    const SOUPS = [
+      { tag: "经典入门", title: "海龟汤", surface: "一名男子走进一家海边餐厅，点了一碗海龟汤。他喝了一口，脸色瞬间苍白，结完账走出餐厅后竟痛哭失声。为什么？", answer: "男子曾遭遇海难与同伴流落荒岛，同伴为了让他活下去，割下自己的肉煮成汤，骗他说是「海龟汤」。今天他第一次喝到真正的海龟汤，发现味道完全不同，瞬间明白了真相。" },
+      { tag: "温情反转", title: "十楼的电梯", surface: "一名男子住在 15 楼。每天出门他都坐电梯直达 1 楼；但每天回家，只要电梯里没别人，他总是只按 10 楼，然后爬楼梯回 15 楼。下雨天除外。为什么？", answer: "男子是个身材矮小的侏儒（或小孩），平时够不到 15 楼按钮，最高只能按到 10 楼；下雨天他带着雨伞，可以用伞尖戳到 15 楼按钮。" },
+      { tag: "悬疑烧脑", title: "半根火柴", surface: "沙漠中央躺着一名失去生命的男子，全身赤裸，身边没有任何脚印，手里只紧紧攥着半根火柴。发生了什么？", answer: "他与几个人乘坐热气球穿越沙漠，气球漏气开始下坠，众人扔掉所有行李和衣服仍不够轻，最后决定抽火柴，抽到折断半根火柴的人必须跳下去救其他人。" },
+      { tag: "都市奇谈", title: "关灯的房间", surface: "一名男子半夜回到家，像往常一样关掉了开关去睡觉。第二天早上看新闻时，他崩溃大哭。为什么？", answer: "男子是海边灯塔的守塔人，他昨晚迷迷糊糊关掉的是灯塔的探照灯，导致夜里一艘轮船触礁失事。" },
+      { tag: "逻辑脑洞", title: "一杯白开水", surface: "一名男子冲进酒吧对酒保喊：「快给我一杯水！」酒保二话不说从柜台下拿出一把玩具水枪（或吓了他一大跳），男子先是一愣，随即笑着说了声谢谢就走了。为什么？", answer: "男子一直在打嗝停不下来，想喝水压下去；酒保故意吓了他一跳，瞬间把他的打嗝治好了。" },
+      { tag: "搞笑反转", title: "最后一张合影", surface: "小王在雪山顶上拍了一张绝美的风景照，刚发完朋友圈就被朋友疯狂打电话提醒他快跑。几分钟后他果然惊险逃生。照片里拍到了什么？", answer: "照片背景远处的雪坡上出现了雪崩裂纹（或身后有一只正在靠近的熊），小王只顾着看镜头完全没发现。" },
+      { tag: "微恐推理", title: "床底下的声音", surface: "小美独自在家睡觉，半夜听到床底下有呼吸声。她假装熟睡，偷偷发微信叫来朋友救她，结果朋友进门后却让她立刻看天花板。怎么回事？", answer: "床底下藏着的是她家的宠物狗（一直在发抖），真正危险的是躲在衣柜顶/天花板夹层里的窃贼。" },
+      { tag: "硬核反转", title: "没有指纹的房间", surface: "侦探走进一间密室，发现地上有一滩水，房梁上挂着一根绳子，房间里除了这滩水什么都没有。这是怎么发生的？", answer: "里面的人踩在一大块冰上，等冰完全融化成水后就只剩下一滩水。" },
+      { tag: "跨年轻松", title: "零点的钟声", surface: "跨年夜 23:59，老张盯着手表微笑，00:00 钟声一响他立刻拔掉了家里所有电源插头，然后安心睡觉。为什么？", answer: "老张是个省电强迫症，刚抢完零点跨年优惠券/发完祝福，顺手把待机电器全断电省电费（或测试停电应急演练）。" },
+      { tag: "经典推理", title: "双胞胎的生日", surface: "一对亲生双胞胎，哥哥比弟弟早出生了 10 分钟，但每年弟弟过生日的日子却比哥哥早一天。为什么？", answer: "他们出生在跨越国际日期变更线的轮船或飞机上（或夏令时回拨时钟的凌晨），哥哥出生后跨越了时区/日期线，导致弟弟的出生日期反而早了一天。" }
+    ];
+
+    let idx = 0, locked = false;
+    const ans = document.getElementById("soup-answer");
+
+    function render() {
+      const s = SOUPS[idx];
+      document.getElementById("soup-tag").textContent = `精选 ${String(idx + 1).padStart(2, "0")} / ${SOUPS.length} · ${s.tag}`;
+      document.getElementById("soup-title").textContent = s.title;
+      document.getElementById("soup-surface").textContent = s.surface;
+      ans.textContent = "【汤底】" + s.answer;
+      ans.classList.toggle("show", locked);
+      document.getElementById("btn-toggle").textContent = locked ? "🔒 隐藏汤底" : "🔓 彻底公开汤底";
+
+      document.getElementById("soup-list").innerHTML = SOUPS.map((item, i) =>
+        `<button class="pill ${i === idx ? "active" : ""}" data-i="${i}" type="button">${i + 1}. ${item.title}</button>`
+      ).join("");
+      document.querySelectorAll("#soup-list .pill").forEach((b) => {
+        b.onclick = () => { idx = Number(b.dataset.i); locked = false; render(); };
+      });
+    }
+
+    const peek = document.getElementById("btn-peek");
+    peek.addEventListener("pointerdown", () => ans.classList.add("show"));
+    const hide = () => { if (!locked) ans.classList.remove("show"); };
+    peek.addEventListener("pointerup", hide);
+    peek.addEventListener("pointerleave", hide);
+    peek.addEventListener("pointercancel", hide);
+
+    document.getElementById("btn-toggle").onclick = () => { locked = !locked; render(); };
+    document.getElementById("btn-prev").onclick = () => { idx = (idx - 1 + SOUPS.length) % SOUPS.length; locked = false; render(); };
+    document.getElementById("btn-next").onclick = () => { idx = (idx + 1) % SOUPS.length; locked = false; render(); };
+
+    render();
+  </script>
+</body>
+</html>

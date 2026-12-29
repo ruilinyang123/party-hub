@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>大话骰 / 摇骰盅 · PARTY HUB</title>
+  <style>
+    :root { --bg:#120d0e; --panel:#1d1517; --gold:#e5c07b; --red:#c8232c; --text:#f7f1e6; --muted:#a89a90; --border:rgba(229,192,123,.28); }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:radial-gradient(circle at 50% 0%,rgba(200,35,44,.2),var(--bg) 58%); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px; user-select:none; -webkit-user-select:none; }
+    .wrap { width:100%; max-width:460px; display:flex; flex-direction:column; gap:16px; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; }
+    .back { color:var(--gold); text-decoration:none; font-size:13px; font-weight:700; padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel); }
+    .serif { font-family:"Songti SC",Georgia,serif; letter-spacing:.06em; }
+    .stage { position:relative; height:320px; border-radius:22px; background:radial-gradient(circle at 50% 55%,#26181a,#120a0c); border:1.5px solid var(--border); overflow:hidden; display:flex; align-items:center; justify-content:center; box-shadow:0 18px 40px rgba(0,0,0,.55); }
+    .dice-tray { display:flex; flex-wrap:wrap; justify-content:center; gap:14px; padding:24px; max-width:300px; }
+    .die { width:68px; height:68px; border-radius:14px; background:#f7f2e8; color:#1c1612; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); padding:10px; gap:4px; box-shadow:inset 0 -4px 0 #d5c8b4, 0 8px 18px rgba(0,0,0,.45); }
+    .pip { width:100%; height:100%; border-radius:50%; background:transparent; }
+    .pip.on { background:#1e1916; }
+    .pip.red { background:#c8232c; }
+
+    /* 实体骰盅盖子（按住掀起，松手盖回） */
+    .cup { position:absolute; inset:0; background:linear-gradient(160deg,#2c1619,#15090b); display:flex; flex-direction:column; align-items:center; justify-content:center; transition:transform .32s cubic-bezier(.22,1,.36,1), opacity .32s; cursor:pointer; z-index:5; }
+    .cup.lifted { transform:translateY(-92%); opacity:.15; pointer-events:none; }
+    .cup.shaking { animation:cupShake .14s infinite; }
+    @keyframes cupShake { 0%{transform:translate(0,0) rotate(0)} 25%{transform:translate(-8px,4px) rotate(-3deg)} 50%{transform:translate(8px,-4px) rotate(3deg)} 75%{transform:translate(-6px,-3px) rotate(-2deg)} 100%{transform:translate(0,0) rotate(0)} }
+    .cup-ring { width:112px; height:112px; border-radius:50%; border:2px solid var(--gold); display:flex; align-items:center; justify-content:center; font-size:44px; margin-bottom:14px; background:rgba(229,192,123,.08); }
+
+    .btn { width:100%; padding:16px; border-radius:14px; border:none; font-size:16px; font-weight:900; cursor:pointer; }
+    .btn-red { background:var(--red); color:#fff; border:1px solid rgba(229,192,123,.5); }
+    .btn-gold { background:var(--gold); color:#1b0b0c; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .hint { text-align:center; font-size:12.5px; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back" href="/">← 返回大厅</a>
+      <span style="font-size:12px;color:var(--muted);">大话骰 · 实体摇骰盅</span>
+    </div>
+
+    <div style="text-align:center;">
+      <h1 class="serif" style="font-size:24px;">大话骰 · 随身骰盅</h1>
+      <p class="hint" style="margin-top:4px;">每人手机各自摇骰，按住「掀起偷看」，松手自动盖上防偷窥</p>
+    </div>
+
+    <div class="stage">
+      <div class="dice-tray" id="dice-tray"></div>
+      <div class="cup" id="cup">
+        <div class="cup-ring">🎲</div>
+        <div class="serif" style="font-size:20px;font-weight:800;color:var(--gold);">骰盅已盖好</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:6px;">按住下方「掀盅偷看」或点「全部开盅」</div>
+      </div>
+    </div>
+
+    <button class="btn btn-gold" id="btn-peek" type="button">👁️ 按住掀起骰盅偷看</button>
+    <div class="row">
+      <button class="btn btn-red" id="btn-shake" type="button">🎲 摇一摇骰盅</button>
+      <button class="btn" id="btn-reveal" style="background:var(--panel);color:var(--text);border:1px solid var(--border);" type="button">🔓 锁定开盅</button>
+    </div>
+    <p class="hint" id="summary-hint">小贴士：摇骰后默认盖住，开牌决胜时点「锁定开盅」亮给全场！</p>
+  </div>
+
+  <script>
+    const PIPS = {
+      1: [4],
+      2: [0, 8],
+      3: [0, 4, 8],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 6, 8]
+    };
+
+    let dice = [1, 2, 3, 4, 5], lockedOpen = false, audioCtx = null;
+    const cup = document.getElementById("cup");
+
+    function rattleSound() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        for (let k = 0; k < 5; k++) {
+          setTimeout(() => {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = "square";
+            osc.frequency.value = 260 + Math.random() * 520;
+            g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.04);
+          }, k * 70);
+        }
+      } catch {}
+    }
+
+    function renderDice() {
+      document.getElementById("dice-tray").innerHTML = dice.map((val) => {
+        const on = PIPS[val];
+        let cells = "";
+        for (let i = 0; i < 9; i++) {
+          const isOn = on.includes(i);
+          const isRed = isOn && (val === 1 || val === 4);
+          cells += `<span class="pip ${isOn ? (isRed ? "red" : "on") : ""}"></span>`;
+        }
+        return `<div class="die">${cells}</div>`;
+      }).join("");
+    }
+
+    function shake() {
+      lockedOpen = false;
+      cup.classList.remove("lifted");
+      cup.classList.add("shaking");
+      document.getElementById("btn-reveal").textContent = "🔓 锁定开盅";
+      rattleSound();
+      if (navigator.vibrate) navigator.vibrate([40, 40, 40, 40, 60]);
+      setTimeout(() => {
+        dice = Array.from({ length: 5 }, () => 1 + Math.floor(Math.random() * 6)).sort((a, b) => a - b);
+        renderDice();
+        cup.classList.remove("shaking");
+      }, 420);
+    }
+
+    const peekBtn = document.getElementById("btn-peek");
+    const lift = () => { if (!lockedOpen) cup.classList.add("lifted"); };
+    const drop = () => { if (!lockedOpen) cup.classList.remove("lifted"); };
+    peekBtn.addEventListener("pointerdown", lift);
+    peekBtn.addEventListener("pointerup", drop);
+    peekBtn.addEventListener("pointerleave", drop);
+    peekBtn.addEventListener("pointercancel", drop);
+
+    document.getElementById("btn-shake").onclick = shake;
+    document.getElementById("btn-reveal").onclick = (e) => {
+      lockedOpen = !lockedOpen;
+      cup.classList.toggle("lifted", lockedOpen);
+      e.target.textContent = lockedOpen ? "🔒 重新盖上" : "🔓 锁定开盅";
+    };
+
+    shake();
+  </script>
+</body>
+</html>
