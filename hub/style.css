@@ -4,46 +4,49 @@
   --nav-h: 62px;
 }
 
-/* 皮肤 1：新年赤金（深黑漆 + 朱砂红 + 烫金，高质感实体新年礼盒风） */
+/* 皮肤 1：新年赤金（故宫朱红漆底 + 复古烫金 + 摇曳灯笼，年味一眼惊艳） */
 html[data-skin="newyear"] {
-  --bg: #11090a;
-  --bg-elevated: #190d0f;
-  --card-bg: #1c1012;
-  --card-bg-2: #261417;
-  --card-border: rgba(229, 192, 123, 0.24);
-  --card-border-hover: rgba(229, 192, 123, 0.68);
-  --text: #f7f1e6;
-  --text-muted: #b8a399;
-  --accent: #e5c07b;
-  --accent-2: #c8232c;
-  --accent-text: #1b0b0c;
-  --pill-bg: rgba(200, 35, 44, 0.22);
+  --bg: #26070b;
+  --bg-elevated: #340b10;
+  --card-bg: #3a0d13;
+  --card-bg-2: #4c121a;
+  --card-border: rgba(242, 201, 125, 0.38);
+  --card-border-hover: rgba(247, 214, 146, 0.92);
+  --text: #fff5e4;
+  --text-muted: #e2bfb2;
+  --accent: #f2c97d;
+  --accent-2: #d92632;
+  --accent-text: #2a0608;
+  --pill-bg: rgba(217, 38, 50, 0.36);
+  --skin-dot: #d92632;
   --bg-pattern:
-    radial-gradient(circle at 50% 0%, rgba(200, 35, 44, 0.24), transparent 52%),
-    repeating-linear-gradient(45deg, rgba(229, 192, 123, 0.018) 0 1px, transparent 1px 8px);
-  --shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
-  --card-back-bg: #170b0d;
+    radial-gradient(circle at 50% -10%, rgba(220, 38, 38, 0.45), transparent 58%),
+    radial-gradient(circle at 15% 85%, rgba(242, 201, 125, 0.14), transparent 45%),
+    repeating-linear-gradient(45deg, rgba(242, 201, 125, 0.03) 0 1px, transparent 1px 10px);
+  --shadow: 0 16px 38px rgba(18, 2, 4, 0.62);
+  --card-back-bg: #2b090e;
 }
 
 /* 皮肤 2：红蓝对决（高对比度玄黑基底 + 猩红 vs 钴蓝战斗竞技风） */
 html[data-skin="combat"] {
-  --bg: #0a0c10;
-  --bg-elevated: #11151d;
-  --card-bg: #131822;
-  --card-bg-2: #192130;
-  --card-border: rgba(59, 130, 246, 0.34);
-  --card-border-hover: rgba(230, 57, 70, 0.85);
-  --text: #f3f6fb;
-  --text-muted: #94a3b8;
-  --accent: #e63946;
+  --bg: #080a0f;
+  --bg-elevated: #10141e;
+  --card-bg: #121722;
+  --card-bg-2: #182032;
+  --card-border: rgba(59, 130, 246, 0.42);
+  --card-border-hover: rgba(239, 68, 68, 0.92);
+  --text: #f5f8ff;
+  --text-muted: #9ab0cc;
+  --accent: #ef4444;
   --accent-2: #2563eb;
   --accent-text: #ffffff;
-  --pill-bg: rgba(37, 99, 235, 0.22);
+  --pill-bg: rgba(37, 99, 235, 0.28);
+  --skin-dot: linear-gradient(135deg, #ef4444 50%, #2563eb 50%);
   --bg-pattern:
-    linear-gradient(115deg, rgba(230, 57, 70, 0.14) 0%, transparent 42%, transparent 58%, rgba(37, 99, 235, 0.16) 100%),
-    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.015) 0 1px, transparent 1px 8px);
-  --shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
-  --card-back-bg: #0f131b;
+    linear-gradient(112deg, rgba(239, 68, 68, 0.24) 0%, transparent 40%, transparent 60%, rgba(37, 99, 235, 0.26) 100%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 8px);
+  --shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
+  --card-back-bg: #0d111a;
 }
 
 /* 皮肤 3：暗夜桌布（深石板灰 + 复古黄铜哑金，克制实体桌游馆风） */
@@ -60,11 +63,85 @@ html[data-skin="slate"] {
   --accent-2: #8c6d3f;
   --accent-text: #16130f;
   --pill-bg: rgba(212, 184, 134, 0.14);
+  --skin-dot: #d4b886;
   --bg-pattern:
     radial-gradient(circle at 50% 0%, rgba(212, 184, 134, 0.08), transparent 52%),
     repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 6px);
   --shadow: 0 16px 36px rgba(0, 0, 0, 0.52);
   --card-back-bg: #171b22;
+}
+
+/* 新年皮肤专属红金灯笼挂饰 */
+.ny-decor, .combat-decor { display: none; pointer-events: none; position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+html[data-skin="newyear"] .ny-decor { display: block; }
+html[data-skin="combat"] .combat-decor { display: block; }
+
+.ny-lantern {
+  position: fixed;
+  top: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  animation: lanternSway 4.2s ease-in-out infinite;
+  opacity: 0.88;
+}
+.ny-lantern-l { left: 18px; }
+.ny-lantern-r { right: 18px; animation-delay: -2.1s; }
+.ny-lantern-body {
+  width: 44px;
+  height: 36px;
+  border-radius: 20px / 16px;
+  background: radial-gradient(circle at 35% 30%, #ff5252, #b8141e 72%, #7a0910);
+  border: 1.5px solid #f2c97d;
+  box-shadow: 0 0 20px rgba(220, 38, 38, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #f7d996;
+  font-family: "Songti SC", Georgia, serif;
+  font-weight: 900;
+  font-size: 16px;
+}
+.ny-tassel {
+  width: 2px;
+  height: 22px;
+  background: linear-gradient(180deg, #f2c97d, #d92632);
+  margin-top: 1px;
+}
+@keyframes lanternSway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+@media (max-width: 780px) {
+  .ny-lantern { top: 48px; transform: scale(0.75); }
+  .ny-lantern-l { left: 4px; }
+  .ny-lantern-r { right: 4px; }
+}
+
+/* 红蓝对决皮肤专属高对比斜切光带 */
+.combat-slash-red {
+  position: fixed; top: -10%; left: -12%; width: 42vw; height: 120vh;
+  background: linear-gradient(115deg, rgba(239, 68, 68, 0.16), transparent 65%);
+  border-right: 1px solid rgba(239, 68, 68, 0.25);
+  transform: skewX(-12deg);
+}
+.combat-slash-blue {
+  position: fixed; top: -10%; right: -12%; width: 42vw; height: 120vh;
+  background: linear-gradient(295deg, rgba(37, 99, 235, 0.18), transparent 65%);
+  border-left: 1px solid rgba(37, 99, 235, 0.28);
+  transform: skewX(-12deg);
+}
+
+.skin-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--skin-dot);
+  margin-right: 6px;
+  vertical-align: middle;
+  border: 1px solid rgba(255, 255, 255, 0.45);
 }
 
 /* 视角显隐 */
@@ -185,6 +262,8 @@ html[data-skin="newyear"] .app-header {
 
 /* 大屏模式顶部 3 大 Tab */
 .host-tabs {
+  position: relative;
+  z-index: 2;
   max-width: 1200px;
   margin: 14px auto 0;
   padding: 0 18px;
@@ -215,6 +294,8 @@ html[data-skin="combat"] .host-tab.active {
 
 /* 主容器 */
 .main-shell {
+  position: relative;
+  z-index: 2;
   max-width: 1200px;
   margin: 0 auto;
   padding: 16px 18px 28px;

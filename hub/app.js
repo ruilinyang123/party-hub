@@ -70,7 +70,9 @@
   function applySkin(skinId) {
     document.documentElement.setAttribute("data-skin", skinId);
     const item = SKINS.find((s) => s.id === skinId) || SKINS[0];
-    if (els.btnSkin) els.btnSkin.textContent = item.label;
+    const lbl = document.getElementById("skin-label");
+    if (lbl) lbl.textContent = item.label;
+    else if (els.btnSkin) els.btnSkin.textContent = item.label;
   }
 
   function startCountdown() {

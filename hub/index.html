@@ -4,10 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>PARTY HUB · 跨年桌游大厅</title>
-  <link rel="stylesheet" href="./style.css" />
-  <link rel="stylesheet" href="./room-widget.css" />
+  <link rel="stylesheet" href="./style.css?v=102" />
+  <link rel="stylesheet" href="./room-widget.css?v=102" />
 </head>
 <body>
+  <!-- 新年皮肤专属氛围层（切其他皮肤自动隐藏） -->
+  <div class="ny-decor" aria-hidden="true">
+    <div class="ny-lantern ny-lantern-l"><div class="ny-lantern-body"><span>福</span></div><div class="ny-tassel"></div></div>
+    <div class="ny-lantern ny-lantern-r"><div class="ny-lantern-body"><span>喜</span></div><div class="ny-tassel"></div></div>
+  </div>
+  <!-- 红蓝对决皮肤专属氛围层 -->
+  <div class="combat-decor" aria-hidden="true">
+    <div class="combat-slash-red"></div>
+    <div class="combat-slash-blue"></div>
+  </div>
   <!-- 极简顶栏 -->
   <header class="app-header">
     <div class="header-left">
@@ -21,7 +31,7 @@
         <button class="role-btn active" data-role="guest" type="button">游客</button>
         <button class="role-btn" data-role="host" type="button">大屏</button>
       </div>
-      <button class="skin-btn" id="btn-skin" type="button" title="切换皮肤：新年赤金 / 红蓝对决 / 暗夜桌布">新年赤金</button>
+      <button class="skin-btn" id="btn-skin" type="button" title="点击切换皮肤：新年赤金 / 红蓝对决 / 暗夜桌布"><span class="skin-dot"></span><span id="skin-label">新年赤金</span></button>
       <button class="icon-btn" id="btn-hub-qr" type="button" title="大厅/房间二维码">扫码</button>
     </div>
   </header>
@@ -104,8 +114,8 @@
 
   <script src="./vendor/qrcode.min.js"></script>
   <script src="/hub-api/socket.io/socket.io.js"></script>
-  <script src="./app.js"></script>
-  <script src="./room-widget.js"></script>
+  <script src="./app.js?v=102"></script>
+  <script src="./room-widget.js?v=102"></script>
   <script>
     if (window.PartyRoomWidget) {
       window.PartyRoomWidget.init({ mode: "hub" });
