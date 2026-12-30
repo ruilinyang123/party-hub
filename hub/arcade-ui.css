@@ -283,3 +283,167 @@ html[data-role="host"] .rt-ring { width: 72px; height: 72px; font-size: 32px; }
 /* Pad 大屏自动隐藏所有私密底牌与单人操作区 */
 html[data-role="host"] .rt-dock,
 html[data-role="host"] .arc-peek-word { display: none !important; }
+
+/* ============ D. 360° 实体筹码圆桌 + 环形互动轮盘 & 特效 ============ */
+body.arc-shake { animation: arcShake 0.38s ease; }
+@keyframes arcShake {
+  0%,100%{transform:translate(0,0)} 15%{transform:translate(-8px,4px)} 35%{transform:translate(8px,-4px)} 55%{transform:translate(-5px,-3px)} 75%{transform:translate(5px,3px)}
+}
+.ct-wrap {
+  position: relative; border-radius: 24px; overflow: hidden;
+  background: var(--arc-felt);
+  box-shadow: inset 0 0 0 6px #3e2413, inset 0 0 38px rgba(0,0,0,0.65), 0 16px 36px rgba(0,0,0,0.45);
+  padding: 10px 10px 12px;
+}
+.ct-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;
+}
+.ct-arena {
+  position: relative; width: 100%; height: min(56dvh, 410px); min-height: 310px;
+  display: flex; align-items: center; justify-content: center; touch-action: none;
+}
+html[data-role="host"] .ct-arena { height: min(64dvh, 510px); }
+.ct-oval {
+  width: min(48vw, 195px); height: min(27dvh, 165px); border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, rgba(255,210,63,0.14), rgba(0,0,0,0.45) 75%);
+  border: 2px dashed rgba(255,210,63,0.42);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 2;
+}
+.ct-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 15; }
+.ct-seat {
+  position: absolute; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center;
+  cursor: grab; z-index: 10; touch-action: none;
+}
+.ct-seat.drop-hover .ct-ring {
+  transform: scale(1.16); border-color: var(--arc-gold);
+  box-shadow: 0 0 0 5px rgba(255,210,63,0.42), 0 0 24px var(--arc-gold);
+}
+.ct-ring {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: #141c2c; border: 2.5px solid rgba(255,255,255,0.34);
+  display: flex; align-items: center; justify-content: center; font-size: 26px;
+  position: relative; box-shadow: 0 8px 18px rgba(0,0,0,0.52);
+  transition: transform 0.14s, box-shadow 0.14s, filter 0.2s;
+}
+html[data-role="host"] .ct-ring { width: 76px; height: 76px; font-size: 34px; }
+.ct-seat.is-me .ct-ring { border-color: var(--arc-gold); box-shadow: 0 0 0 3px rgba(255,210,63,0.28); }
+.ct-seat.charred .ct-ring { filter: brightness(0.42) contrast(1.4); background: #1c1917; border-color: #78716c; }
+.ct-seat.blessed .ct-ring { border-color: #f472b6; box-shadow: 0 0 0 5px rgba(244,114,182,0.45), 0 0 28px #f472b6; }
+.ct-seat.splatted .ct-ring::after {
+  content: "🍅"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 32px; background: radial-gradient(circle, rgba(220,38,38,0.68), transparent 72%);
+  border-radius: 50%;
+}
+.ct-chips {
+  position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%);
+  font-size: 11px; font-weight: 900; padding: 1px 7px; border-radius: 99px;
+  background: #12151f; border: 1.5px solid rgba(255,210,63,0.55); color: var(--arc-gold);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.ct-chips.pos { color: #4ade80; border-color: rgba(74,222,128,0.65); }
+.ct-chips.neg { color: #fca5a5; border-color: rgba(248,113,113,0.65); }
+.ct-name {
+  margin-top: 8px; font-size: 11px; font-weight: 800; color: #fff;
+  background: rgba(0,0,0,0.56); padding: 1px 7px; border-radius: 99px;
+  max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ct-rad-bg { position: fixed; inset: 0; background: rgba(5,8,14,0.48); z-index: 900; }
+.ct-rad-menu { position: fixed; width: 0; height: 0; z-index: 910; pointer-events: none; }
+.ct-rad-item {
+  position: absolute; width: 52px; height: 52px; border-radius: 50%;
+  transform: translate(-50%,-50%) scale(0.2); opacity: 0; pointer-events: auto;
+  border: 3px solid #121212; background: #FFF5DC; color: #121212;
+  box-shadow: 3px 3px 0 #121212; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 900; transition: transform 0.18s cubic-bezier(0.2,0.9,0.3,1.3), opacity 0.14s;
+}
+.ct-rad-item span { font-size: 9px; line-height: 1; margin-top: 1px; }
+.ct-rad-item.show { opacity: 1; }
+.ct-rad-item.gold { background: var(--arc-gold); }
+.ct-rad-item.red  { background: var(--arc-red); color: #fff; }
+.ct-rad-item.cyan { background: #38BDF8; color: #121212; }
+.ct-fly-obj {
+  position: fixed; font-size: 28px; pointer-events: none; z-index: 950;
+  transform: translate(-50%,-50%); transition: left 0.44s cubic-bezier(0.22,0.72,0.2,1), top 0.44s cubic-bezier(0.22,0.72,0.2,1), transform 0.44s ease;
+}
+.ct-boom-ring {
+  position: fixed; width: 24px; height: 24px; border-radius: 50%; pointer-events: none; z-index: 955;
+  border: 6px solid #FF4D5A; box-shadow: 0 0 34px #FFD23F;
+  transform: translate(-50%,-50%); animation: ctBoom 0.55s ease-out forwards;
+}
+@keyframes ctBoom { to { width: 165px; height: 165px; opacity: 0; border-width: 1px; } }
+.ct-cheers {
+  position: fixed; left: 50%; top: 46%; transform: translate(-50%,-50%) scale(0.3);
+  font-size: 74px; pointer-events: none; z-index: 960;
+  animation: ctCheers 1.25s cubic-bezier(0.2,0.9,0.3,1.2) forwards;
+}
+@keyframes ctCheers { 0%{transform:translate(-50%,-50%) scale(0.3);opacity:0} 25%{transform:translate(-50%,-50%) scale(1.16);opacity:1} 80%{transform:translate(-50%,-54%) scale(1);opacity:1} 100%{transform:translate(-50%,-72%) scale(0.9);opacity:0} }
+.ct-delta {
+  position: fixed; font-size: 21px; font-weight: 900; pointer-events: none; z-index: 960;
+  text-shadow: 0 3px 8px rgba(0,0,0,0.85); animation: ctRise 1.1s ease-out forwards;
+}
+@keyframes ctRise { 0%{transform:translate(-50%,0) scale(0.7);opacity:0} 20%{transform:translate(-50%,-18px) scale(1.15);opacity:1} 100%{transform:translate(-50%,-58px) scale(0.95);opacity:0} }
+
+/* ============ E. 全屏角色技能叠层动画（狼爪/毒药/解药/验牌/守护/刺杀） ============ */
+.arc-skill-ov {
+  position: fixed; inset: 0; z-index: 980; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(8, 6, 12, 0.62); backdrop-filter: blur(3px);
+  animation: fxIn 0.2s ease; transition: opacity 0.25s ease;
+}
+.arc-skill-ov.fade-out { opacity: 0; }
+.arc-skill-ov.fx-claw, .arc-skill-ov.fx-assassinate {
+  background: radial-gradient(circle, rgba(220,38,38,0.45) 0%, rgba(15,4,8,0.86) 72%);
+}
+.arc-skill-ov.fx-poison {
+  background: radial-gradient(circle, rgba(168,85,247,0.45) 0%, rgba(16,6,26,0.84) 72%);
+}
+.arc-skill-ov.fx-heal {
+  background: radial-gradient(circle, rgba(34,197,94,0.42) 0%, rgba(5,22,14,0.82) 72%);
+}
+.arc-skill-ov.fx-seer {
+  background: radial-gradient(circle, rgba(56,189,248,0.44) 0%, rgba(7,16,36,0.84) 72%);
+}
+.arc-skill-ov.fx-guard {
+  background: radial-gradient(circle, rgba(250,204,21,0.38) 0%, rgba(12,18,32,0.82) 72%);
+}
+.fx-claw-svg { width: min(74vw, 290px); height: min(74vw, 290px); filter: drop-shadow(0 0 18px #FF4D5A); }
+.claw-line {
+  fill: none; stroke: #FF2E43; stroke-width: 16; stroke-linecap: round;
+  stroke-dasharray: 360; stroke-dashoffset: 360;
+  animation: clawSlash 0.36s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+.claw-line.c2 { animation-delay: 0.06s; stroke-width: 13; stroke: #ff6b78; }
+.claw-line.c3 { animation-delay: 0.12s; stroke-width: 11; stroke: #ff99a2; }
+@keyframes clawSlash { to { stroke-dashoffset: 0; } }
+.fx-orb {
+  width: 124px; height: 124px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 62px;
+  border: 4px solid rgba(255,255,255,0.6); box-shadow: 0 0 46px currentColor;
+  animation: orbPulse 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.fx-orb.poison { color: #c084fc; background: rgba(126,34,206,0.45); }
+.fx-orb.heal   { color: #4ade80; background: rgba(21,128,61,0.45); }
+.fx-orb.seer   { color: #38bdf8; background: rgba(3,105,161,0.45); }
+.fx-orb.guard  { color: #facc15; background: rgba(161,98,7,0.45); }
+@keyframes orbPulse { 0%{transform:scale(0.35);opacity:0} 60%{transform:scale(1.18);opacity:1} 100%{transform:scale(1)} }
+@keyframes fxIn { from{opacity:0} to{opacity:1} }
+.fx-caption {
+  margin-top: 16px; font-size: 20px; font-weight: 900; color: #FFD23F;
+  text-shadow: 0 3px 12px rgba(0,0,0,0.9); letter-spacing: 1px;
+}
+
+/* 身份底牌内嵌目标与操作教学条 */
+.role-guide-box {
+  margin-top: 10px; padding: 9px 11px; border-radius: 12px;
+  background: rgba(139, 98, 48, 0.14); border: 1.5px solid rgba(139, 98, 48, 0.38);
+  text-align: left; font-size: 12px; line-height: 1.5; color: #2b2118; width: 100%;
+}
+.role-guide-pill {
+  padding: 7px 10px; border-radius: 11px; background: rgba(0,0,0,0.45);
+  border: 1px solid rgba(255,210,63,0.38); color: #f8fafc; font-size: 11.5px; line-height: 1.45;
+}
+
+

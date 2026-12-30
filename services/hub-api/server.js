@@ -844,6 +844,30 @@ app.post("/api/rooms/:code/game/action", (req, res) => {
   }
 });
 
+// 17. 筹码圆桌全场互动特效广播（炸弹/献花/动感光波/西红柿/干杯）
+app.post("/api/rooms/:code/fx", (req, res) => {
+  const room = store.rooms[String(req.params.code || "").trim()];
+  if (!room) return res.status(404).json({ error: "房间不存在" });
+  const token = req.headers["x-player-token"] || req.body?.token;
+  const actor = findPlayerByToken(room, token);
+  if (!actor) return res.status(401).json({ error: "请先加入房间" });
+
+  const allowed = new Set(["bomb", "rose", "beam", "splat", "cheers"]);
+  const fxType = allowed.has(req.body?.fxType) ? req.body.fxType : "cheers";
+  const toId = req.body?.toId && room.players[req.body.toId] ? req.body.toId : null;
+  const payload = {
+    id: crypto.randomBytes(4).toString("hex"),
+    fxType,
+    fromId: actor.id,
+    fromName: actor.name,
+    toId,
+    toName: toId ? room.players[toId].name : "",
+    at: Date.now(),
+  };
+  io.to(`room:${room.code}`).emit("room:fx", payload);
+  res.json({ ok: true, fx: payload });
+});
+
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Party Hub API listening on 0.0.0.0:${PORT}, data: ${STORE_FILE}`);
 });

@@ -144,6 +144,367 @@
       syncMeFromRoom();
       renderAll();
     });
+    state.socket.on("room:fx", (fx) => {
+      playTableFX(fx);
+    });
+  }
+
+  /* ==================== v2.2 筹码圆桌全场互动特效引擎 ==================== */
+  let ctPosMap = {};
+  let ctFxTimers = {};
+  let ctPendingTx = null;
+
+  function triggerTableFX(fxType, toId) {
+    if (!state.room || !state.me) return;
+    api(`/api/rooms/${state.room.code}/fx`, {
+      method: "POST",
+      body: JSON.stringify({ fxType, toId }),
+    }).then((d) => {
+      if (!state.socket || !state.socket.connected) playTableFX(d.fx);
+    }).catch(() => {
+      playTableFX({ fxType, fromId: state.me.id, toId });
+    });
+  }
+
+  function playTableFX(fx) {
+    if (!fx) return;
+    const sfx = window.PartySFX;
+    const type = fx.fxType;
+    if (type === "cheers") {
+      if (sfx?.cheers) sfx.cheers();
+      const c = document.createElement("div");
+      c.className = "ct-cheers";
+      c.textContent = "🥂✨";
+      document.body.appendChild(c);
+      setTimeout(() => c.remove(), 1300);
+      return;
+    }
+    const a = ctPosMap[fx.fromId] || Object.values(ctPosMap)[0];
+    const b = ctPosMap[fx.toId];
+    if (!a || !b) return;
+
+    const markSeat = (cls, ms) => {
+      const seat = document.querySelector(`.ct-seat[data-pid="${fx.toId}"]`);
+      if (!seat) return;
+      seat.classList.remove("charred", "blessed", "splatted");
+      seat.classList.add(cls);
+      clearTimeout(ctFxTimers[fx.toId]);
+      ctFxTimers[fx.toId] = setTimeout(() => seat.classList.remove(cls), ms);
+    };
+
+    if (type === "bomb") {
+      const o = document.createElement("div");
+      o.className = "ct-fly-obj"; o.textContent = "💣";
+      o.style.left = `${a.gx}px`; o.style.top = `${a.gy}px`;
+      document.body.appendChild(o);
+      requestAnimationFrame(() => { o.style.left = `${b.gx}px`; o.style.top = `${b.gy}px`; o.style.transform = "translate(-50%,-50%) scale(1.35) rotate(540deg)"; });
+      setTimeout(() => {
+        o.remove();
+        if (sfx?.bomb) sfx.bomb();
+        if (navigator.vibrate) navigator.vibrate([100, 40, 140]);
+        document.body.classList.add("arc-shake");
+        setTimeout(() => document.body.classList.remove("arc-shake"), 400);
+        const r = document.createElement("div");
+        r.className = "ct-boom-ring"; r.style.left = `${b.gx}px`; r.style.top = `${b.gy}px`;
+        document.body.appendChild(r);
+        setTimeout(() => r.remove(), 560);
+        markSeat("charred", 2800);
+      }, 430);
+    } else if (type === "rose") {
+      if (sfx?.rose) sfx.rose();
+      for (let i = 0; i < 7; i++) {
+        setTimeout(() => {
+          const r = document.createElement("div");
+          r.className = "ct-fly-obj"; r.textContent = i % 2 === 0 ? "🌹" : "✨";
+          r.style.left = `${a.gx + (Math.random() - 0.5) * 24}px`;
+          r.style.top = `${a.gy + (Math.random() - 0.5) * 24}px`;
+          document.body.appendChild(r);
+          requestAnimationFrame(() => {
+            r.style.left = `${b.gx + (Math.random() - 0.5) * 44}px`;
+            r.style.top = `${b.gy + (Math.random() - 0.5) * 44}px`;
+            r.style.transform = "translate(-50%,-50%) scale(1.15) rotate(180deg)";
+          });
+          setTimeout(() => r.remove(), 500);
+        }, i * 45);
+      }
+      setTimeout(() => markSeat("blessed", 2800), 280);
+    } else if (type === "beam") {
+      if (sfx?.beam) sfx.beam();
+      if (navigator.vibrate) navigator.vibrate([60, 30, 60, 30, 120]);
+      document.body.classList.add("arc-shake");
+      setTimeout(() => document.body.classList.remove("arc-shake"), 440);
+      const svg = document.getElementById("ct-svg");
+      if (svg) {
+        svg.innerHTML = `
+          <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#38BDF8" stroke-width="24" stroke-linecap="round" opacity="0.55"/>
+          <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+          <circle cx="${b.x}" cy="${b.y}" r="34" fill="#38BDF8" opacity="0.48"/>
+          <circle cx="${b.x}" cy="${b.y}" r="16" fill="#FFD23F"/>
+        `;
+        setTimeout(() => { svg.innerHTML = ""; markSeat("charred", 2200); }, 660);
+      }
+    } else if (type === "splat") {
+      const o = document.createElement("div");
+      o.className = "ct-fly-obj"; o.textContent = "🍅";
+      o.style.left = `${a.gx}px`; o.style.top = `${a.gy}px`;
+      document.body.appendChild(o);
+      requestAnimationFrame(() => { o.style.left = `${b.gx}px`; o.style.top = `${b.gy}px`; o.style.transform = "translate(-50%,-50%) scale(1.25) rotate(360deg)"; });
+      setTimeout(() => {
+        o.remove();
+        if (sfx?.splat) sfx.splat();
+        markSeat("splatted", 2400);
+      }, 420);
+    }
+  }
+
+  function flyChipRain(fromIds, toId) {
+    const b = ctPosMap[toId];
+    if (!b) return;
+    fromIds.forEach((fid) => {
+      const a = ctPosMap[fid];
+      if (!a) return;
+      const cnt = fromIds.length > 1 ? 3 : 5;
+      for (let i = 0; i < cnt; i++) {
+        setTimeout(() => {
+          if (window.PartySFX) window.PartySFX.chip();
+          const c = document.createElement("div");
+          c.className = "ct-fly-obj"; c.textContent = "🪙";
+          c.style.left = `${a.gx + (Math.random() - 0.5) * 18}px`;
+          c.style.top = `${a.gy + (Math.random() - 0.5) * 18}px`;
+          document.body.appendChild(c);
+          requestAnimationFrame(() => {
+            c.style.left = `${b.gx + (Math.random() - 0.5) * 14}px`;
+            c.style.top = `${b.gy + (Math.random() - 0.5) * 14}px`;
+            c.style.transform = "translate(-50%,-50%) scale(0.6) rotate(360deg)";
+          });
+          setTimeout(() => c.remove(), 460);
+        }, i * 50);
+      }
+    });
+  }
+
+  function closeChipRadial() {
+    document.getElementById("ct-rad-bg")?.remove();
+    document.getElementById("ct-rad-menu")?.remove();
+  }
+
+  function openChipDenomSheet(mode, fromId, toId) {
+    if (!canRecord()) { alert("当前房间已开启「仅房主可记账」"); return; }
+    ctPendingTx = { mode, fromId, toId };
+    document.getElementById("ct-denom-modal")?.remove();
+    const toP = state.room.players.find((p) => p.id === toId);
+    const fromP = state.room.players.find((p) => p.id === fromId);
+    const title = mode === "all"
+      ? `🀄 全员付给 ${esc(toP?.name || "")}（每人付多少？）`
+      : `🪙 ${esc(fromP?.name || "")} 甩筹码给 ${esc(toP?.name || "")}`;
+    const wrap = document.createElement("div");
+    wrap.id = "ct-denom-modal";
+    wrap.className = "modal-backdrop";
+    wrap.innerHTML = `
+      <div class="arc-kp-wrap" style="max-width:390px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:15px;">${title}</strong>
+          <button class="arc-btn sm" id="ct-dm-close" type="button">✕</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;">
+          ${[10, 20, 50, 100].map((v) => `<button class="arc-btn gold" data-dm="${v}" type="button">${v}</button>`).join("")}
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input class="rw-input" id="ct-dm-custom" type="number" inputmode="decimal" placeholder="自定义金额..." style="background:#fff;color:#121212;border:3px solid #121212;flex:1;" />
+          <button class="arc-btn red" id="ct-dm-ok" type="button">甩出!</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+    const exec = async (amt) => {
+      if (!amt || amt <= 0) return;
+      wrap.remove();
+      const fromIds = mode === "all"
+        ? state.room.players.filter((p) => p.id !== toId).map((p) => p.id)
+        : [fromId];
+      if (!fromIds.length) { alert("桌上至少需要 2 位玩家才能转账，先点「+ 加人」！"); return; }
+      flyChipRain(fromIds, toId);
+      try {
+        await submitTransaction({
+          type: "transfer",
+          toId,
+          fromIds,
+          amount: amt,
+          note: mode === "all" ? "一赢多付/自摸" : "圆桌甩筹码",
+        });
+      } catch (err) { alert(err.message); }
+    };
+    wrap.querySelector("#ct-dm-close").onclick = () => wrap.remove();
+    wrap.onclick = (e) => { if (e.target === wrap) wrap.remove(); };
+    wrap.querySelectorAll("[data-dm]").forEach((b) => { b.onclick = () => exec(Number(b.dataset.dm)); });
+    wrap.querySelector("#ct-dm-ok").onclick = () => exec(Number(wrap.querySelector("#ct-dm-custom").value));
+  }
+
+  function openChipRadial(targetPlayer) {
+    closeChipRadial();
+    const sp = ctPosMap[targetPlayer.id];
+    if (!sp) return;
+    const cx = Math.max(88, Math.min(window.innerWidth - 88, sp.gx));
+    const cy = Math.max(106, Math.min(window.innerHeight - 120, sp.gy));
+
+    const bg = document.createElement("div");
+    bg.id = "ct-rad-bg"; bg.className = "ct-rad-bg";
+    bg.onclick = closeChipRadial;
+
+    const menu = document.createElement("div");
+    menu.id = "ct-rad-menu"; menu.className = "ct-rad-menu";
+    menu.style.left = `${cx}px`; menu.style.top = `${cy}px`;
+
+    const isMe = targetPlayer.id === state.me.id;
+    const otherDefault = state.room.players.find((p) => p.id !== targetPlayer.id)?.id || state.me.id;
+    const actions = [
+      { ico: "🪙", lbl: "甩筹码", cls: "gold", fn: () => openChipDenomSheet("single", isMe ? otherDefault : state.me.id, targetPlayer.id) },
+      { ico: "🏆", lbl: "TA自摸", cls: "gold", fn: () => openChipDenomSheet("all", null, targetPlayer.id) },
+      { ico: "💣", lbl: "丢炸弹", cls: "red",  fn: () => triggerTableFX("bomb", targetPlayer.id) },
+      { ico: "⚡", lbl: "动感光波", cls: "cyan", fn: () => triggerTableFX("beam", targetPlayer.id) },
+      { ico: "🌹", lbl: "献鲜花", cls: "",     fn: () => triggerTableFX("rose", targetPlayer.id) },
+      { ico: "🍅", lbl: "扔番茄", cls: "red",  fn: () => triggerTableFX("splat", targetPlayer.id) },
+    ];
+    if (state.me.isHost && !targetPlayer.isHost) {
+      actions.push({
+        ico: "✕", lbl: "移出", cls: "red",
+        fn: async () => {
+          try {
+            const d = await api(`/api/rooms/${state.room.code}/players/${targetPlayer.id}`, { method: "DELETE" });
+            state.room = d.room;
+            syncMeFromRoom();
+            renderAll();
+          } catch (err) { alert(err.message); }
+        },
+      });
+    }
+
+    const R = window.innerWidth < 600 ? 66 : 78;
+    actions.forEach((a, i) => {
+      const ang = -Math.PI / 2 + (i / actions.length) * Math.PI * 2;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `ct-rad-item ${a.cls}`;
+      btn.innerHTML = `${a.ico}<span>${a.lbl}</span>`;
+      btn.onclick = () => { closeChipRadial(); a.fn(); };
+      menu.appendChild(btn);
+      requestAnimationFrame(() => {
+        btn.style.transform = `translate(calc(-50% + ${Math.cos(ang) * R}px), calc(-50% + ${Math.sin(ang) * R}px)) scale(1)`;
+        btn.classList.add("show");
+      });
+    });
+
+    document.body.appendChild(bg);
+    document.body.appendChild(menu);
+  }
+
+  function mountChipTable(root) {
+    const arena = root.querySelector("#ct-arena");
+    const svg = root.querySelector("#ct-svg");
+    if (!arena || !svg || !state.room) return;
+
+    const players = state.room.players;
+    const myIdx = Math.max(0, players.findIndex((p) => p.id === state.me?.id));
+    const ordered = [...players.slice(myIdx), ...players.slice(0, myIdx)];
+
+    const layout = () => {
+      arena.querySelectorAll(".ct-seat").forEach((n) => n.remove());
+      ctPosMap = {};
+      const W = arena.clientWidth || 340;
+      const H = arena.clientHeight || 340;
+      const ar = arena.getBoundingClientRect();
+      const isPad = state.role === "host";
+      const rx = Math.min(W * 0.38, isPad ? 270 : 138);
+      const ry = Math.min(H * 0.37, isPad ? 200 : 155);
+      const cx = W / 2, cy = H / 2;
+
+      ordered.forEach((p, idx) => {
+        const ang = Math.PI / 2 + (idx / Math.max(1, ordered.length)) * Math.PI * 2;
+        const x = cx + Math.cos(ang) * rx;
+        const y = cy + Math.sin(ang) * ry;
+        ctPosMap[p.id] = { x, y, gx: ar.left + x, gy: ar.top + y };
+
+        const cls = p.net > 0 ? "pos" : p.net < 0 ? "neg" : "";
+        const el = document.createElement("div");
+        el.className = `ct-seat ${p.id === state.me?.id ? "is-me" : ""}`;
+        el.dataset.pid = p.id;
+        el.style.left = `${x}px`; el.style.top = `${y}px`;
+        el.innerHTML = `
+          <div class="ct-ring">
+            <span>${esc(p.avatar)}</span>
+            <span class="ct-chips ${cls}">${p.chips}</span>
+          </div>
+          <div class="ct-name">${esc(p.name)}</div>
+        `;
+
+        // 轻点立刻弹轮盘 / 长按380ms自动弹轮盘 / 拖拽>14px拉线甩筹码
+        let drag = null;
+        let holdTimer = null;
+        el.onpointerdown = (e) => {
+          e.preventDefault();
+          drag = { fromId: p.id, sx: e.clientX, sy: e.clientY, moved: false, targetId: null, openedByHold: false };
+          holdTimer = setTimeout(() => {
+            if (drag && !drag.moved) {
+              drag.openedByHold = true;
+              if (window.PartySFX) window.PartySFX.pop();
+              openChipRadial(p);
+            }
+          }, 360);
+
+          const onMove = (ev) => {
+            if (!drag || drag.openedByHold) return;
+            if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 14) {
+              drag.moved = true;
+              clearTimeout(holdTimer);
+            }
+            if (!drag.moved) return;
+            const rect = arena.getBoundingClientRect();
+            const a = ctPosMap[drag.fromId];
+            const bx = ev.clientX - rect.left, by = ev.clientY - rect.top;
+            svg.innerHTML = `
+              <defs><marker id="ct-ar" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#FFD23F"/></marker></defs>
+              <path d="M ${a.x} ${a.y} Q ${(a.x + bx) / 2} ${(a.y + by) / 2 - 40} ${bx} ${by}" fill="none" stroke="#FFD23F" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round" marker-end="url(#ct-ar)"/>
+            `;
+            let hitId = null;
+            arena.querySelectorAll(".ct-seat").forEach((s) => {
+              const sid = s.dataset.pid;
+              const sp = ctPosMap[sid];
+              const hit = sid !== drag.fromId && sp && Math.hypot(ev.clientX - sp.gx, ev.clientY - sp.gy) < 46;
+              s.classList.toggle("drop-hover", hit);
+              if (hit) hitId = sid;
+            });
+            drag.targetId = hitId;
+          };
+
+          const onUp = () => {
+            clearTimeout(holdTimer);
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onUp);
+            svg.innerHTML = "";
+            arena.querySelectorAll(".ct-seat").forEach((s) => s.classList.remove("drop-hover"));
+            if (!drag) return;
+            const d = drag;
+            drag = null;
+            if (d.openedByHold) return;
+            if (d.moved && d.targetId) {
+              if (window.PartySFX) window.PartySFX.pop();
+              openChipDenomSheet("single", d.fromId, d.targetId);
+            } else if (!d.moved) {
+              if (window.PartySFX) window.PartySFX.tap();
+              openChipRadial(p);
+            }
+          };
+
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+          window.addEventListener("pointercancel", onUp);
+        };
+
+        arena.appendChild(el);
+      });
+    };
+    requestAnimationFrame(layout);
   }
 
   function syncMeFromRoom() {
@@ -735,22 +1096,34 @@
       return;
     }
 
+    const sub = state.mobileLedgerSub || "table";
+    const activeSub = ["table", "tx", "settle"].includes(sub) ? sub : "table";
+
+    const tableHtml = `
+      <div class="ct-wrap">
+        <div class="ct-top">
+          <span style="font-size:12.5px;font-weight:900;color:var(--arc-gold);">🪙 筹码圆桌 · 初始 ${state.room.initialChips}</span>
+          <div style="display:flex;gap:6px;">
+            ${canRecord() ? `<button class="arc-btn gold sm" id="ct-add-player" type="button">➕ 加人</button>` : ""}
+            <button class="arc-btn sm" id="ct-cheers-btn" type="button">🥂 干杯</button>
+          </div>
+        </div>
+        <div class="ct-arena" id="ct-arena">
+          <svg class="ct-svg" id="ct-svg"></svg>
+          <div class="ct-oval">
+            <button class="arc-btn gold sm" id="ct-zimo-btn" type="button">🀄 自摸</button>
+          </div>
+        </div>
+        <div style="text-align:center;font-size:11px;color:rgba(255,255,255,0.72);margin-top:2px;">
+          轻点头像：甩筹码 / 炸弹 / 动感光波 / 移出 · 拖头像：拉线甩钱
+        </div>
+      </div>
+    `;
+
     if (state.role === "host") {
-      // 大屏模式：抬头一眼看清超大字号总榜 + 右侧实时流水与清算 + 代记按钮
       root.innerHTML = `
         <div class="big-grid-2">
-          <div>
-            <div class="rw-panel">
-              <h3>
-                <span>🏆 大屏实时筹码总榜（初始 ${state.room.initialChips}）</span>
-                <div class="rw-row">
-                  ${canRecord() ? `<button class="btn btn-sm btn-gold" id="rw-host-open-rec" type="button">✍️ 大屏记一笔</button>` : ""}
-                  <button class="btn btn-sm btn-ghost" id="rw-host-invite" type="button">📱 扫码加入</button>
-                </div>
-              </h3>
-              <div class="rw-rank-list">${renderRankHtml()}</div>
-            </div>
-          </div>
+          <div>${tableHtml}</div>
           <div>
             <div class="rw-panel">
               <h3><span>📜 实时流水播报</span><span style="font-size:12px;color:var(--text-muted)">共 ${state.room.totalTransactions} 笔</span></h3>
@@ -763,31 +1136,52 @@
           </div>
         </div>
       `;
-      const btnRec = root.querySelector("#rw-host-open-rec");
-      if (btnRec) btnRec.onclick = () => { state.hostRecordModal = true; renderModals(); };
-      const btnInv = root.querySelector("#rw-host-invite");
-      if (btnInv) btnInv.onclick = () => openInviteQr(state.entryMode === "ledger");
     } else {
-      // 游客手机模式：单手极速记账优先 + 4 个紧凑子标签
-      const sub = state.mobileLedgerSub;
       let bodyHtml = "";
-      if (sub === "record") bodyHtml = `<div class="rw-panel">${renderRecordFormHtml()}</div>`;
-      else if (sub === "rank") bodyHtml = `<div class="rw-panel"><h3><span>🏆 实时排行（初始 ${state.room.initialChips}）</span></h3><div class="rw-rank-list">${renderRankHtml()}</div></div>`;
-      else if (sub === "tx") bodyHtml = `<div class="rw-panel"><h3><span>📜 实时流水</span></h3><div class="rw-tx-list">${renderTxListHtml()}</div></div>`;
+      if (activeSub === "table") bodyHtml = tableHtml;
+      else if (activeSub === "tx") bodyHtml = `<div class="rw-panel"><h3><span>📜 实时流水（共 ${state.room.totalTransactions} 笔）</span></h3><div class="rw-tx-list">${renderTxListHtml()}</div></div>`;
       else bodyHtml = `<div class="rw-panel"><h3><span>🧾 终局最少次数清算</span></h3>${renderSettleHtml()}</div>`;
 
       root.innerHTML = `
-        <div class="rw-subtabs">
-          <button class="rw-tab ${sub === "record" ? "active" : ""}" data-lsub="record" type="button">✍️ 记一笔</button>
-          <button class="rw-tab ${sub === "rank" ? "active" : ""}" data-lsub="rank" type="button">🏆 排行</button>
-          <button class="rw-tab ${sub === "tx" ? "active" : ""}" data-lsub="tx" type="button">📜 流水</button>
-          <button class="rw-tab ${sub === "settle" ? "active" : ""}" data-lsub="settle" type="button">🧾 清算</button>
+        <div class="rw-subtabs" style="grid-template-columns:repeat(3,1fr);">
+          <button class="rw-tab ${activeSub === "table" ? "active" : ""}" data-lsub="table" type="button">🪙 圆桌</button>
+          <button class="rw-tab ${activeSub === "tx" ? "active" : ""}" data-lsub="tx" type="button">📜 流水 (${state.room.totalTransactions})</button>
+          <button class="rw-tab ${activeSub === "settle" ? "active" : ""}" data-lsub="settle" type="button">🧾 清算</button>
         </div>
         ${bodyHtml}
       `;
       root.querySelectorAll("[data-lsub]").forEach((b) => {
-        b.onclick = () => { state.mobileLedgerSub = b.dataset.lsub; renderLedgerView(); };
+        b.onclick = () => {
+          if (window.PartySFX) window.PartySFX.tap();
+          state.mobileLedgerSub = b.dataset.lsub;
+          renderLedgerView();
+        };
       });
+    }
+
+    if (root.querySelector("#ct-arena")) {
+      mountChipTable(root);
+      const btnAdd = root.querySelector("#ct-add-player");
+      if (btnAdd) {
+        btnAdd.onclick = async () => {
+          const name = window.prompt("输入要加到圆桌的玩家昵称（留空自动分配可爱昵称）：", "");
+          if (name === null) return;
+          try {
+            if (window.PartySFX) window.PartySFX.pop();
+            const d = await api(`/api/rooms/${state.room.code}/virtual-players`, {
+              method: "POST",
+              body: JSON.stringify({ name: name.trim() }),
+            });
+            state.room = d.room;
+            syncMeFromRoom();
+            renderAll();
+          } catch (err) { alert(err.message); }
+        };
+      }
+      const btnZimo = root.querySelector("#ct-zimo-btn");
+      if (btnZimo) btnZimo.onclick = () => openChipDenomSheet("all", null, state.me.id);
+      const btnCheers = root.querySelector("#ct-cheers-btn");
+      if (btnCheers) btnCheers.onclick = () => triggerTableFX("cheers", null);
     }
 
     bindLedgerFormAndActions(root);

@@ -668,6 +668,20 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                 _bot_step(room)
                 return self._send_json(200, {"game": pge.serialize_game(room, actor["id"], False)})
 
+            if action == "fx":
+                fx_type = body.get("fxType") if body.get("fxType") in ("bomb", "rose", "beam", "splat", "cheers") else "cheers"
+                to_id = body.get("toId") if body.get("toId") in room["players"] else None
+                fx_obj = {
+                    "id": f"fx_{int(time.time() * 1000)}_{random.randint(100, 999)}",
+                    "fxType": fx_type,
+                    "fromId": actor["id"],
+                    "fromName": actor["name"],
+                    "toId": to_id,
+                    "toName": room["players"][to_id]["name"] if to_id else "",
+                    "at": int(time.time() * 1000),
+                }
+                return self._send_json(200, {"ok": True, "fx": fx_obj})
+
         self._send_json(404, {"error": "Not Found"})
 
     def do_DELETE(self):

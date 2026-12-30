@@ -341,6 +341,10 @@ def test_ledger_permissions_and_static_games():
     st, d2 = req("POST", f"/hub-api/api/rooms/{code}/transactions/{tx_id}/undo", {}, ps[0]["token"])
     assert st == 200 and len(d2["room"]["settlements"]["transfers"]) == 2
 
+    # 筹码圆桌全场互动特效广播接口（炸弹/动感光波/干杯）
+    st_fx, dfx = req("POST", f"/hub-api/api/rooms/{code}/fx", {"fxType": "beam", "toId": ps[1]["id"]}, ps[0]["token"])
+    assert st_fx == 200 and dfx["fx"]["fxType"] == "beam" and dfx["fx"]["toId"] == ps[1]["id"]
+
     # 10 款原生单机热场游戏 HTTP 200（原有 5 款 + 新增 5 款单手机操作台游戏）
     for f in [
         "bomb.html", "truth-dare.html", "dice.html", "wheel.html", "turtle-soup.html",
