@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>多指点名器 · PARTY HUB</title>
+  <link rel="stylesheet" href="/arcade-ui.css?v=210" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    html, body { height: 100dvh; overflow: hidden; background: #0c0f18; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; display: flex; flex-direction: column; }
+    .hud {
+      padding: calc(10px + env(safe-area-inset-top)) 12px 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; z-index: 20;
+      background: rgba(12, 15, 24, 0.9); border-bottom: 2px solid rgba(255,255,255,0.12);
+    }
+    .modes { display: flex; gap: 6px; }
+    .m-btn {
+      padding: 6px 10px; border-radius: 99px; border: 2px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.08); color: #fff; font-size: 12px; font-weight: 900; cursor: pointer;
+    }
+    .m-btn.active { background: #FFD23F; color: #121212; border-color: #FFD23F; }
+    .pad {
+      flex: 1; position: relative; touch-action: none; overflow: hidden;
+      background: radial-gradient(circle at 50% 48%, #182038 0%, #0b0e17 75%);
+    }
+    .hint {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; pointer-events: none; transition: opacity 0.25s;
+    }
+    .hint.hide { opacity: 0.14; }
+    .hint h1 { font-size: 28px; font-weight: 900; color: #FFD23F; margin-bottom: 8px; }
+    .hint p { font-size: 14px; color: #cbd5e1; line-height: 1.5; max-width: 300px; }
+    .count-ring {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      font-size: 74px; font-weight: 900; color: rgba(255, 210, 63, 0.25); pointer-events: none;
+    }
+    .finger {
+      position: absolute; width: 108px; height: 108px; border-radius: 50%;
+      transform: translate(-50%, -50%) scale(0.95); pointer-events: none;
+      display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 900;
+      border: 6px solid currentColor; box-shadow: 0 0 28px currentColor, inset 0 0 20px currentColor;
+      transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), opacity 0.25s;
+    }
+    .finger::after {
+      content: ""; position: absolute; inset: -14px; border-radius: 50%;
+      border: 3px dashed currentColor; animation: spin 3s linear infinite; opacity: 0.65;
+    }
+    .finger.winner {
+      transform: translate(-50%, -50%) scale(1.38); z-index: 15;
+      box-shadow: 0 0 60px currentColor, 0 0 0 14px rgba(255,255,255,0.22);
+    }
+    .finger.loser { opacity: 0.18; transform: translate(-50%, -50%) scale(0.65); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .banner {
+      position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+      transform: translateX(-50%); background: #FFD23F; color: #121212;
+      border: 3.5px solid #121212; box-shadow: 5px 5px 0 #121212;
+      padding: 10px 20px; border-radius: 99px; font-weight: 900; font-size: 15px;
+      z-index: 30; display: none; white-space: nowrap;
+    }
+    .banner.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <a class="arc-btn gold sm" href="/">← 大厅</a>
+    <div class="modes" id="modes">
+      <button class="m-btn active" data-mode="one" type="button">抽 1 人</button>
+      <button class="m-btn" data-mode="two" type="button">抽 2 人</button>
+      <button class="m-btn" data-mode="teams" type="button">分红蓝队</button>
+    </div>
+    <button class="m-btn" id="btn-reset" type="button">重置</button>
+  </div>
+  <div class="pad" id="pad">
+    <div class="hint" id="hint">
+      <div style="font-size:48px;margin-bottom:8px;">👆</div>
+      <h1>全员手指按住屏幕！</h1>
+      <p>2~6 位朋友每人伸 1 根手指同时按住这里，保持 3 秒自动圈出「天选之子」</p>
+      <p style="font-size:12px;opacity:.65;margin-top:10px;">（电脑测试可连续点击添加虚拟手指）</p>
+    </div>
+    <div class="count-ring" id="count-ring"></div>
+  </div>
+  <div class="banner" id="banner"></div>
+
+  <script src="/sfx.js?v=210"></script>
+  <script>
+    const COLORS = ["#FF4D5A", "#38BDF8", "#FFD23F", "#22C55E", "#C084FC", "#FB923C", "#F472B6", "#2DD4BF"];
+    const pad = document.getElementById("pad");
+    const hint = document.getElementById("hint");
+    const countRing = document.getElementById("count-ring");
+    const banner = document.getElementById("banner");
+
+    let mode = "one"; // one | two | teams
+    let fingers = new Map(); // id -> { el, color, x, y }
+    let timer = null;
+    let tickInt = null;
+    let locked = false;
+    let virtualIdx = 1000;
+
+    document.querySelectorAll("#modes .m-btn").forEach(b => {
+      b.onclick = () => {
+        if (window.PartySFX) window.PartySFX.tap();
+        mode = b.dataset.mode;
+        document.querySelectorAll("#modes .m-btn").forEach(x => x.classList.toggle("active", x === b));
+        resetAll();
+      };
+    });
+
+    function clearTimers() {
+      clearTimeout(timer); clearInterval(tickInt);
+      timer = null; tickInt = null;
+      countRing.textContent = "";
+    }
+
+    function resetAll() {
+      clearTimers();
+      locked = false;
+      fingers.forEach(f => f.el.remove());
+      fingers.clear();
+      hint.classList.remove("hide");
+      banner.classList.remove("show");
+    }
+    document.getElementById("btn-reset").onclick = resetAll;
+
+    function startCountdown() {
+      clearTimers();
+      const need = mode === "two" ? 3 : 2;
+      if (fingers.size < need || locked) return;
+      let sec = 3;
+      countRing.textContent = sec;
+      if (window.PartySFX) window.PartySFX.tap();
+      tickInt = setInterval(() => {
+        sec -= 1;
+        if (sec > 0) {
+          countRing.textContent = sec;
+          if (window.PartySFX) window.PartySFX.tap();
+        }
+      }, 900);
+      timer = setTimeout(pickResult, 2700);
+    }
+
+    function pickResult() {
+      clearTimers();
+      if (fingers.size < 2) return;
+      locked = true;
+      if (window.PartySFX) window.PartySFX.slam();
+      if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+      const keys = [...fingers.keys()];
+      for (let i = keys.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [keys[i], keys[j]] = [keys[j], keys[i]];
+      }
+
+      if (mode === "teams") {
+        const half = Math.ceil(keys.length / 2);
+        keys.forEach((k, idx) => {
+          const f = fingers.get(k);
+          const isRed = idx < half;
+          f.el.style.color = isRed ? "#FF4D5A" : "#38BDF8";
+          f.el.textContent = isRed ? "红队" : "蓝队";
+          f.el.classList.add("winner");
+        });
+        banner.textContent = `⚔️ 分队完成！红队 ${half} 人 vs 蓝队 ${keys.length - half} 人`;
+        banner.classList.add("show");
+      } else {
+        const winCount = mode === "two" ? Math.min(2, keys.length - 1) : 1;
+        const winners = new Set(keys.slice(0, winCount));
+        fingers.forEach((f, k) => {
+          if (winners.has(k)) {
+            f.el.classList.add("winner");
+            f.el.textContent = "👑 中选!";
+          } else {
+            f.el.classList.add("loser");
+          }
+        });
+        banner.textContent = winCount === 1 ? "🎯 天选之子已锁定！松手可重来" : "🎯 已锁定 2 位幸运儿！松手可重来";
+        banner.classList.add("show");
+      }
+    }
+
+    function addFinger(id, x, y) {
+      if (locked) resetAll();
+      const color = COLORS[fingers.size % COLORS.length];
+      const el = document.createElement("div");
+      el.className = "finger";
+      el.style.color = color;
+      el.style.left = x + "px";
+      el.style.top = y + "px";
+      el.textContent = "#" + (fingers.size + 1);
+      pad.appendChild(el);
+      fingers.set(id, { el, color, x, y });
+      hint.classList.add("hide");
+      if (window.PartySFX) window.PartySFX.pop();
+      startCountdown();
+    }
+
+    pad.addEventListener("contextmenu", e => e.preventDefault());
+    pad.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      const r = pad.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      // 鼠标单指针模式：点击累加模拟多人手指，方便 PC 预览
+      const id = e.pointerType === "mouse" ? ("m" + (++virtualIdx)) : e.pointerId;
+      addFinger(id, x, y);
+    });
+    pad.addEventListener("pointermove", e => {
+      const f = fingers.get(e.pointerId);
+      if (!f) return;
+      const r = pad.getBoundingClientRect();
+      f.el.style.left = (e.clientX - r.left) + "px";
+      f.el.style.top = (e.clientY - r.top) + "px";
+    });
+    const removeTouch = (e) => {
+      if (e.pointerType === "mouse") return;
+      const f = fingers.get(e.pointerId);
+      if (!f) return;
+      f.el.remove();
+      fingers.delete(e.pointerId);
+      if (fingers.size === 0) resetAll();
+      else if (!locked) startCountdown();
+    };
+    pad.addEventListener("pointerup", removeTouch);
+    pad.addEventListener("pointercancel", removeTouch);
+  </script>
+</body>
+</html>

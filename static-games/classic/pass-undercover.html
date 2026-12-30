@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>传手机谁是卧底（免联网版）· PARTY HUB</title>
+  <link rel="stylesheet" href="/arcade-ui.css?v=210" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    html, body { height: 100dvh; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; display: flex; flex-direction: column; }
+    body {
+      background-color: #FFF5DC;
+      background-image: radial-gradient(rgba(18,18,18,0.11) 1.5px, transparent 1.5px);
+      background-size: 16px 16px;
+      color: #121212;
+    }
+    .hud {
+      padding: calc(10px + env(safe-area-inset-top)) 12px 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .stage {
+      flex: 1; max-width: 480px; width: 100%; margin: 0 auto; padding: 8px 14px calc(18px + env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px; overflow: hidden;
+    }
+    .card-box {
+      background: #fff; border: 4px solid #121212; border-radius: 22px;
+      padding: 18px 16px; box-shadow: 6px 6px 0 #121212; text-align: center;
+    }
+    .num-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 12px 0; }
+    .num-btn {
+      padding: 13px 0; border: 3px solid #121212; border-radius: 14px; background: #fff;
+      font-size: 18px; font-weight: 900; box-shadow: 3px 3px 0 #121212; cursor: pointer;
+    }
+    .num-btn.active { background: #FFD23F; }
+    .p-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; flex: 1; align-content: center; overflow-y: auto; }
+    .p-btn {
+      border: 3.5px solid #121212; border-radius: 16px; background: #fff; padding: 12px;
+      box-shadow: 4px 4px 0 #121212; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+      font-size: 16px; font-weight: 900;
+    }
+    .p-btn.sel { background: #FF4D5A; color: #fff; }
+    .p-btn.dead { opacity: 0.4; background: #cbd5e1; text-decoration: line-through; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <a class="arc-btn gold sm" href="/">← 大厅</a>
+    <strong style="font-size:15px;">🕵️ 传手机谁是卧底</strong>
+    <button class="arc-btn sm" id="btn-rst" type="button">重开</button>
+  </div>
+  <div class="stage" id="stage"></div>
+
+  <script src="/sfx.js?v=210"></script>
+  <script>
+    const PAIRS = [
+      ["饺子", "包子"], ["可乐", "雪碧"], ["奶茶", "咖啡"], ["火锅", "麻辣烫"],
+      ["微信", "QQ"], ["苹果", "梨子"], ["吉他", "小提琴"], ["烤串", "炸鸡"],
+      ["自行车", "电动车"], ["端午节", "中秋节"], ["猫", "老虎"], ["羽绒服", "棉袄"],
+      ["电梯", "扶梯"], ["地铁", "高铁"], ["电影院", "KTV"], ["面膜", "面霜"],
+      ["鼠标", "键盘"], ["眼镜", "墨镜"], ["蛋糕", "面包"], ["草莓", "车厘子"]
+    ];
+
+    let total = 6;
+    let withBlank = true;
+    let phase = "setup"; // setup | pass | vote | ended
+    let players = [];
+    let passIdx = 0;
+    let seen = false;
+    let selected = null;
+    let pair = [];
+    let winnerMsg = "";
+
+    function startNew() {
+      pair = PAIRS[Math.floor(Math.random() * PAIRS.length)];
+      const flip = Math.random() < 0.5;
+      const civ = flip ? pair[0] : pair[1];
+      const spy = flip ? pair[1] : pair[0];
+      pair = [civ, spy];
+
+      const spyCount = total >= 7 ? 2 : 1;
+      const blankCount = (withBlank && total >= 5) ? 1 : 0;
+      const roles = [
+        ...Array(spyCount).fill("spy"),
+        ...Array(blankCount).fill("blank"),
+        ...Array(total - spyCount - blankCount).fill("civ"),
+      ];
+      for (let i = roles.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [roles[i], roles[j]] = [roles[j], roles[i]];
+      }
+      players = roles.map((r, i) => ({
+        no: i + 1,
+        role: r,
+        word: r === "civ" ? civ : r === "spy" ? spy : "🃏 你是白板（靠演技混！）",
+        alive: true,
+      }));
+      passIdx = 0; seen = false; selected = null; winnerMsg = "";
+      phase = "pass";
+      render();
+    }
+
+    function checkWin() {
+      const alive = players.filter(p => p.alive);
+      const spies = alive.filter(p => p.role !== "civ").length;
+      const civs = alive.filter(p => p.role === "civ").length;
+      if (spies === 0) { winnerMsg = "🎉 平民大获全胜！卧底已全部出局！"; phase = "ended"; }
+      else if (spies >= civs) { winnerMsg = "😈 卧底/白板逆袭获胜！"; phase = "ended"; }
+    }
+
+    function render() {
+      const st = document.getElementById("stage");
+      if (phase === "setup") {
+        st.innerHTML = `
+          <div class="card-box">
+            <div style="font-size:22px;font-weight:900;">1 部手机传着玩！</div>
+            <div style="font-size:13px;color:#52525b;margin-top:4px;">免扫码、免联网，每人按住看词后传给下一位</div>
+            <div class="num-grid">
+              ${[3,4,5,6,7,8].map(n => `<button class="num-btn ${total === n ? "active" : ""}" data-n="${n}" type="button">${n} 人</button>`).join("")}
+            </div>
+            <button class="arc-btn sm ${withBlank ? "gold" : ""}" id="tgl-blank" type="button" style="width:100%;">
+              ${withBlank ? "✅ 5人以上含 1 名白板" : "⬜ 不含白板（纯平民vs卧底）"}
+            </button>
+          </div>
+          <button class="arc-btn red full" id="btn-go" type="button" style="font-size:18px;padding:16px;">🚀 发词开始传手机</button>
+        `;
+        st.querySelectorAll(".num-btn").forEach(b => b.onclick = () => {
+          if (window.PartySFX) window.PartySFX.tap();
+          total = Number(b.dataset.n); render();
+        });
+        st.querySelector("#tgl-blank").onclick = () => {
+          if (window.PartySFX) window.PartySFX.tap();
+          withBlank = !withBlank; render();
+        };
+        st.querySelector("#btn-go").onclick = () => { if (window.PartySFX) window.PartySFX.pop(); startNew(); };
+      }
+      else if (phase === "pass") {
+        const cur = players[passIdx];
+        st.innerHTML = `
+          <div class="card-box">
+            <div style="font-size:13px;font-weight:900;color:#b45309;">传给第 ${cur.no} / ${total} 位玩家</div>
+            <div style="font-size:32px;font-weight:900;margin:8px 0;">请 ${cur.no} 号玩家接手机</div>
+            <div style="font-size:12.5px;color:#52525b;">确认周围没人偷看，按住下方黑卡偷看词语</div>
+          </div>
+          <div class="arc-peek-word" id="pass-peek" style="padding:28px 16px;">
+            <div style="font-size:12px;font-weight:800;opacity:.85;">👇 按住不放看你的词（松手自动盖住）</div>
+            <div style="font-size:34px;font-weight:900;margin-top:8px;" id="pass-word">🔒 按住掀开</div>
+          </div>
+          <button class="arc-btn gold full" id="btn-next" type="button" ${!seen ? "disabled" : ""}>
+            ${passIdx + 1 < total ? `✅ 我记住了 · 传给 ${cur.no + 1} 号 ➡` : "✅ 全员看完 · 开始发言投票 ➡"}
+          </button>
+        `;
+        const pk = st.querySelector("#pass-peek"), pw = st.querySelector("#pass-word"), nxt = st.querySelector("#btn-next");
+        if (window.PartySFX) {
+          window.PartySFX.bindPeek(
+            pk,
+            () => { pw.textContent = cur.word; if (!seen) { seen = true; nxt.disabled = false; } },
+            () => { pw.textContent = "🔒 按住掀开"; }
+          );
+        }
+        nxt.onclick = () => {
+          if (window.PartySFX) window.PartySFX.tap();
+          if (passIdx + 1 < total) { passIdx += 1; seen = false; render(); }
+          else { phase = "vote"; render(); }
+        };
+      }
+      else if (phase === "vote") {
+        st.innerHTML = `
+          <div class="card-box" style="padding:12px;">
+            <div style="font-size:18px;font-weight:900;">🗣️ 顺时针描述完 · 票选出局！</div>
+            <div style="font-size:12px;color:#52525b;margin-top:2px;">点选大家票数最高的玩家，拍下方大键处决</div>
+          </div>
+          <div class="p-grid">
+            ${players.map(p => `
+              <button class="p-btn ${!p.alive ? "dead" : ""} ${selected === p.no ? "sel" : ""}" data-no="${p.no}" type="button">
+                <span>${p.no} 号玩家</span>
+                <span style="font-size:12px;">${!p.alive ? "OUT" : selected === p.no ? "处决!" : "存活"}</span>
+              </button>
+            `).join("")}
+          </div>
+          <button class="arc-btn red full" id="btn-elim" type="button" ${!selected ? "disabled" : ""}>
+            ${selected ? `💥 确认淘汰 ${selected} 号玩家` : "先点选 1 位出局玩家"}
+          </button>
+        `;
+        st.querySelectorAll(".p-btn").forEach(b => b.onclick = () => {
+          if (window.PartySFX) window.PartySFX.tap();
+          selected = Number(b.dataset.no); render();
+        });
+        st.querySelector("#btn-elim").onclick = () => {
+          const target = players.find(p => p.no === selected);
+          if (!target) return;
+          if (window.PartySFX) window.PartySFX.slam();
+          target.alive = false;
+          selected = null;
+          checkWin();
+          render();
+        };
+      }
+      else {
+        st.innerHTML = `
+          <div class="card-box">
+            <div style="font-size:22px;font-weight:900;color:#dc2626;">${winnerMsg}</div>
+            <div style="font-size:18px;font-weight:900;margin-top:8px;">平民「${pair[0]}」 vs 卧底「${pair[1]}」</div>
+          </div>
+          <div class="p-grid">
+            ${players.map(p => `
+              <div class="p-btn" style="pointer-events:none;background:${p.role === "civ" ? "#dcfce7" : "#fee2e2"};">
+                <span>${p.no} 号</span>
+                <span style="font-size:13px;">${p.role === "civ" ? "平民" : p.role === "spy" ? "卧底" : "白板"}</span>
+              </div>
+            `).join("")}
+          </div>
+          <button class="arc-btn gold full" id="btn-again" type="button">🔄 再来一局</button>
+        `;
+        st.querySelector("#btn-again").onclick = () => { if (window.PartySFX) window.PartySFX.pop(); startNew(); };
+      }
+    }
+
+    document.getElementById("btn-rst").onclick = () => { phase = "setup"; render(); };
+    render();
+  </script>
+</body>
+</html>

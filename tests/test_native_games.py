@@ -341,10 +341,13 @@ def test_ledger_permissions_and_static_games():
     st, d2 = req("POST", f"/hub-api/api/rooms/{code}/transactions/{tx_id}/undo", {}, ps[0]["token"])
     assert st == 200 and len(d2["room"]["settlements"]["transfers"]) == 2
 
-    # 5 款原生静态热场游戏 HTTP 200
-    for f in ["bomb.html", "truth-dare.html", "dice.html", "wheel.html", "turtle-soup.html"]:
+    # 10 款原生单机热场游戏 HTTP 200（原有 5 款 + 新增 5 款单手机操作台游戏）
+    for f in [
+        "bomb.html", "truth-dare.html", "dice.html", "wheel.html", "turtle-soup.html",
+        "finger-picker.html", "croc-bite.html", "kings-cup.html", "reflex-duel.html", "pass-undercover.html",
+    ]:
         with urllib.request.urlopen(f"{BASE_URL}/games/classic/{f}", timeout=5) as r:
-            assert r.status == 200
+            assert r.status == 200, f"static game {f} failed"
 
 
 # ==================== 8. 极速一夜狼人单人+5机器人完整自动演练 ====================

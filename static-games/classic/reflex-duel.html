@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>同屏抢拍王 · PARTY HUB</title>
+  <link rel="stylesheet" href="/arcade-ui.css?v=210" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    html, body { height: 100dvh; overflow: hidden; background: #121212; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; display: flex; flex-direction: column; }
+    .hud {
+      padding: calc(8px + env(safe-area-inset-top)) 10px 6px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      background: #181a24; border-bottom: 2px solid #2b2f40; z-index: 20;
+    }
+    .m-btn {
+      padding: 6px 11px; border-radius: 99px; border: 2px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.08); color: #fff; font-size: 12px; font-weight: 900; cursor: pointer;
+    }
+    .m-btn.active { background: #FFD23F; color: #121212; border-color: #FFD23F; }
+    .board {
+      flex: 1; position: relative; display: grid; gap: 10px; padding: 10px;
+      touch-action: manipulation;
+    }
+    .board.p2 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    .board.p4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    .pad-btn {
+      border: 4px solid #121212; border-radius: 22px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-weight: 900; color: #121212; position: relative;
+      box-shadow: inset 0 -8px 0 rgba(0,0,0,0.25); transition: transform 0.06s;
+    }
+    .pad-btn:active { transform: scale(0.96); }
+    .pad-btn.top { transform: rotate(180deg); }
+    .pad-btn.top:active { transform: rotate(180deg) scale(0.96); }
+    .pad-score { font-size: 46px; line-height: 1; }
+    .pad-lbl { font-size: 14px; opacity: 0.85; margin-top: 4px; }
+    .c0 { background: #FF4D5A; color: #fff; }
+    .c1 { background: #38BDF8; color: #121212; }
+    .c2 { background: #FFD23F; color: #121212; }
+    .c3 { background: #22C55E; color: #121212; }
+
+    /* 中央信号灯 */
+    .hub-light {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 148px; height: 148px; border-radius: 50%;
+      background: #1f2433; border: 6px solid #121212;
+      box-shadow: 0 0 0 4px #fff, 0 12px 32px rgba(0,0,0,0.65);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; z-index: 10; cursor: pointer; transition: background 0.12s, transform 0.12s;
+    }
+    .hub-light.go { background: #22C55E; color: #121212; transform: translate(-50%, -50%) scale(1.1); }
+    .hub-light.trap { background: #A855F7; color: #fff; transform: translate(-50%, -50%) scale(1.06); }
+    .hub-light.wait { background: #DC2626; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <a class="arc-btn gold sm" href="/">← 大厅</a>
+    <div style="display:flex;gap:6px;">
+      <button class="m-btn active" id="m-2p" type="button">2 人上下</button>
+      <button class="m-btn" id="m-4p" type="button">4 人四角</button>
+    </div>
+    <button class="m-btn" id="btn-rst" type="button">清零</button>
+  </div>
+  <div class="board p2" id="board"></div>
+
+  <script src="/sfx.js?v=210"></script>
+  <script>
+    let count = 2;
+    let scores = [0, 0, 0, 0];
+    let phase = "idle"; // idle | wait | go | trap | done
+    let goAt = 0;
+    let tm = null;
+
+    function startRound() {
+      clearTimeout(tm);
+      phase = "wait";
+      render();
+      if (window.PartySFX) window.PartySFX.tap();
+      const delay = 1400 + Math.random() * 2600;
+      tm = setTimeout(() => {
+        // 28% 概率出紫色陷阱假信号，拍了扣分！
+        if (Math.random() < 0.28) {
+          phase = "trap";
+          if (window.PartySFX) window.PartySFX.pop();
+          render();
+          tm = setTimeout(() => {
+            if (phase === "trap") {
+              phase = "go";
+              goAt = performance.now();
+              if (window.PartySFX) window.PartySFX.slam();
+              render();
+            }
+          }, 1100);
+        } else {
+          phase = "go";
+          goAt = performance.now();
+          if (window.PartySFX) window.PartySFX.slam();
+          render();
+        }
+      }, delay);
+    }
+
+    function hit(idx) {
+      if (phase === "idle" || phase === "done") { startRound(); return; }
+      clearTimeout(tm);
+      if (phase === "go") {
+        const ms = Math.round(performance.now() - goAt);
+        scores[idx] += 1;
+        phase = "done";
+        if (window.PartySFX) window.PartySFX.pop();
+        if (navigator.vibrate) navigator.vibrate(60);
+        render(`P${idx + 1} 胜!<br/><span style="font-size:13px;">${ms}ms</span>`);
+      } else {
+        scores[idx] = Math.max(0, scores[idx] - 1);
+        phase = "done";
+        if (window.PartySFX) window.PartySFX.slam();
+        if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+        render(`P${idx + 1} 抢拍!<br/><span style="font-size:13px;">${phase === "trap" ? "紫色陷阱" : "太早了"} -1分</span>`);
+      }
+    }
+
+    function render(msg) {
+      const b = document.getElementById("board");
+      b.className = "board " + (count === 2 ? "p2" : "p4");
+      const labels = count === 2 ? ["玩家 1 (上方)", "玩家 2 (下方)"] : ["P1", "P2", "P3", "P4"];
+      const lightCls = phase === "go" ? "go" : phase === "trap" ? "trap" : phase === "wait" ? "wait" : "";
+      const lightTxt = msg || (
+        phase === "idle" ? `<div style="font-size:18px;font-weight:900;">点此开始</div><div style="font-size:11px;opacity:.75;">变绿立刻拍!</div>` :
+        phase === "wait" ? `<div style="font-size:20px;font-weight:900;">别动...</div><div style="font-size:11px;">等变绿</div>` :
+        phase === "trap" ? `<div style="font-size:20px;font-weight:900;">陷阱别拍!</div><div style="font-size:11px;">紫色扣分</div>` :
+        `<div style="font-size:28px;font-weight:900;">拍!!</div>`
+      );
+
+      b.innerHTML = Array.from({ length: count }, (_, i) => {
+        const isTop = (count === 2 && i === 0) || (count === 4 && i < 2);
+        return `
+          <button class="pad-btn c${i} ${isTop ? "top" : ""}" data-i="${i}" type="button">
+            <div class="pad-score">${scores[i]}</div>
+            <div class="pad-lbl">${labels[i]}</div>
+          </button>
+        `;
+      }).join("") + `<div class="hub-light ${lightCls}" id="hub-light">${lightTxt}</div>`;
+
+      b.querySelectorAll(".pad-btn").forEach(btn => {
+        btn.onpointerdown = (e) => { e.preventDefault(); hit(Number(btn.dataset.i)); };
+      });
+      b.querySelector("#hub-light").onclick = startRound;
+    }
+
+    document.getElementById("m-2p").onclick = () => {
+      count = 2; scores = [0,0,0,0]; phase = "idle"; clearTimeout(tm);
+      document.getElementById("m-2p").classList.add("active");
+      document.getElementById("m-4p").classList.remove("active");
+      render();
+    };
+    document.getElementById("m-4p").onclick = () => {
+      count = 4; scores = [0,0,0,0]; phase = "idle"; clearTimeout(tm);
+      document.getElementById("m-4p").classList.add("active");
+      document.getElementById("m-2p").classList.remove("active");
+      render();
+    };
+    document.getElementById("btn-rst").onclick = () => { scores = [0,0,0,0]; phase = "idle"; clearTimeout(tm); render(); };
+    render();
+  </script>
+</body>
+</html>

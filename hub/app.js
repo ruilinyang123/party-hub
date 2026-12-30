@@ -122,6 +122,11 @@
     "fakeartist-online": "A 波普",
     "holdem-online": "C 牌桌",
     "classic-dice": "C 牌桌",
+    "classic-kings-cup": "C 牌桌",
+    "classic-finger-picker": "单机同屏",
+    "classic-croc-bite": "单机桌游",
+    "classic-reflex-duel": "单机同屏",
+    "classic-pass-undercover": "单机传玩",
     "classic-turtle-soup": "B 剧场",
   };
 

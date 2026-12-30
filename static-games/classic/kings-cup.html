@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>国王杯 · 派对抽牌 · PARTY HUB</title>
+  <link rel="stylesheet" href="/arcade-ui.css?v=210" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+    html, body { height: 100dvh; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #f8fafc; display: flex; flex-direction: column; }
+    body {
+      background: radial-gradient(circle at 50% 38%, #1d6b47 0%, #0f472e 65%, #072618 100%);
+      box-shadow: inset 0 0 0 7px #3e2413, inset 0 0 40px rgba(0,0,0,0.65);
+    }
+    .hud {
+      padding: calc(12px + env(safe-area-inset-top)) 14px 6px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .pill {
+      padding: 6px 12px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,0.28);
+      background: rgba(0,0,0,0.42); color: #FFD23F; font-size: 12px; font-weight: 900; cursor: pointer;
+    }
+    .stage {
+      flex: 1; max-width: 480px; width: 100%; margin: 0 auto; padding: 6px 16px calc(18px + env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .kings-bar {
+      display: flex; gap: 8px; align-items: center;
+      background: rgba(0,0,0,0.38); border: 1.5px solid rgba(255,210,63,0.45);
+      padding: 7px 14px; border-radius: 99px; font-size: 13px; font-weight: 900; color: #FFD23F;
+    }
+    .card-slot {
+      width: 210px; height: 292px; border-radius: 20px; background: #FAF6EE; color: #121212;
+      border: 3px solid #e2d8c5; box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+      display: flex; flex-direction: column; justify-content: space-between; padding: 14px;
+      cursor: pointer; position: relative; transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+    .card-slot:active { transform: scale(0.95) rotate(-1.5deg); }
+    .card-slot.red { color: #D9383A; }
+    .card-slot.back {
+      background: repeating-linear-gradient(45deg, #8b1e24, #8b1e24 8px, #6c1419 8px, #6c1419 16px);
+      border: 4px solid #f4e6cf; align-items: center; justify-content: center; color: #FFD23F;
+    }
+    .c-corner { font-size: 28px; font-weight: 900; line-height: 1; }
+    .c-mid { font-size: 74px; text-align: center; line-height: 1; }
+    .rule-box {
+      width: 100%; background: rgba(0,0,0,0.46); border: 2px solid rgba(255,210,63,0.45);
+      border-radius: 18px; padding: 14px 16px; text-align: center;
+    }
+    .rule-title { font-size: 20px; font-weight: 900; color: #FFD23F; margin-bottom: 5px; }
+    .rule-desc { font-size: 13.5px; color: #e2e8f0; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <a class="arc-btn gold sm" href="/">← 大厅</a>
+    <button class="pill" id="btn-mode" type="button">🥤 无酒精聚会版</button>
+    <button class="pill" id="btn-reset" type="button">洗牌重来</button>
+  </div>
+  <div class="stage">
+    <div class="kings-bar" id="kings-bar">👑 国王杯：0 / 4 张 K · 剩余 52 张</div>
+
+    <div class="card-slot back" id="card-slot">
+      <div style="font-size:48px;">👑</div>
+      <div style="font-size:18px;font-weight:900;margin-top:8px;">点击抽下一张牌</div>
+    </div>
+
+    <div class="rule-box">
+      <div class="rule-title" id="r-title">准备好就开始抽牌！</div>
+      <div class="rule-desc" id="r-desc">手机放桌中央，顺时针每人点牌堆抽 1 张；抽到第 4 张 K 的人接受终极国王杯大罚！</div>
+    </div>
+
+    <button class="arc-btn gold full" id="btn-draw" type="button">🃏 抽下一张牌</button>
+  </div>
+
+  <script src="/sfx.js?v=210"></script>
+  <script>
+    const RULES_SOFT = {
+      A: ["🌊 全员起立/碰杯", "从抽牌者开始顺时针全员举杯/击掌接龙，前一位没停下后一位不能停！"],
+      2: ["👉 指定幸运儿", "指定在场任意 1 名朋友，表演一个表情包或喝一大口饮料！"],
+      3: ["🙋 自己来！", "抽牌者自己接受小惩罚（夸右边的人 3 句或喝一口）！"],
+      4: ["🖐️ 最后摸地板", "所有人立刻伸手碰桌子/地板，最慢的那个人受罚！"],
+      5: ["🕺 男生组干杯", "在场所有男生一起击掌/喝一口！"],
+      6: ["💃 女生组干杯", "在场所有女生一起击掌/喝一口！"],
+      7: ["7️⃣ 逢七过", "从你开始顺时针报数，逢 7 或 7 的倍数必须拍手跳过，说错受罚！"],
+      8: ["🤝 绑定搭档", "选 1 位队友绑定，接下来你受罚时 TA 必须陪你一起受罚！"],
+      9: ["🎤 接龙造句", "说一个词，顺时针每人接一个押韵词，卡壳超过 3 秒受罚！"],
+      10: ["📦 说品类", "定一个类别（如奶茶品牌/汽车牌子），顺时针轮流说，卡壳受罚！"],
+      J: ["📜 制定新规", "由你制定一条全场铁律（如说话不能带“我”字），违者受罚！"],
+      Q: ["❓ 提问王", "你是提问王！你问任何人问题，对方只能反问不能直接回答，答了就受罚！"],
+      K: ["👑 国王杯倒特调！", "往中间国王杯里加一点饮料！抽到第 4 张 K 的人直接接受国王终极大罚！"],
+    };
+    const RULES_DRINK = {
+      ...RULES_SOFT,
+      2: ["👉 指定喝一杯", "指定在场任意 1 位朋友喝一口！"],
+      3: ["🙋 自己喝！", "抽牌者自己喝一口！"],
+      K: ["👑 国王杯满上！", "往中央国王杯倒入任意酒水；抽到第 4 张 K 的人一口干完国王杯！"],
+    };
+
+    const SUITS = ["♠", "♥", "♣", "♦"];
+    const RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+    let drinkMode = false;
+    let deck = [];
+    let kings = 0;
+
+    function resetDeck() {
+      deck = [];
+      kings = 0;
+      for (const s of SUITS) for (const r of RANKS) deck.push({ r, s, red: s === "♥" || s === "♦" });
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      const slot = document.getElementById("card-slot");
+      slot.className = "card-slot back";
+      slot.innerHTML = `<div style="font-size:48px;">👑</div><div style="font-size:18px;font-weight:900;margin-top:8px;">点击抽下一张牌</div>`;
+      document.getElementById("r-title").textContent = "已洗好 52 张新牌！";
+      document.getElementById("r-desc").textContent = "顺时针轮流点牌堆抽 1 张，第 4 张 K 触发国王杯终极大罚！";
+      updateBar();
+    }
+
+    function updateBar() {
+      document.getElementById("kings-bar").textContent = `👑 国王杯：${kings} / 4 张 K · 剩余 ${deck.length} 张`;
+    }
+
+    function drawCard() {
+      if (!deck.length) { resetDeck(); return; }
+      const c = deck.pop();
+      if (c.r === "K") kings += 1;
+      if (window.PartySFX) {
+        if (c.r === "K" && kings >= 4) window.PartySFX.slam();
+        else window.PartySFX.flip();
+      }
+      const slot = document.getElementById("card-slot");
+      slot.className = "card-slot" + (c.red ? " red" : "");
+      slot.innerHTML = `
+        <div class="c-corner">${c.r}<br/>${c.s}</div>
+        <div class="c-mid">${c.s}</div>
+        <div class="c-corner" style="transform:rotate(180deg);">${c.r}<br/>${c.s}</div>
+      `;
+      const map = drinkMode ? RULES_DRINK : RULES_SOFT;
+      const [t, d] = map[c.r];
+      document.getElementById("r-title").textContent = (c.r === "K" && kings >= 4) ? "💥 第 4 张 K！终极国王杯爆发！" : `${c.r} · ${t}`;
+      document.getElementById("r-desc").textContent = (c.r === "K" && kings >= 4) ? "恭喜抽中最后一张 K！立刻接受今晚最刺激的国王杯终极大罚！" : d;
+      updateBar();
+    }
+
+    document.getElementById("card-slot").onclick = drawCard;
+    document.getElementById("btn-draw").onclick = drawCard;
+    document.getElementById("btn-reset").onclick = () => { if (window.PartySFX) window.PartySFX.pop(); resetDeck(); };
+    document.getElementById("btn-mode").onclick = (e) => {
+      drinkMode = !drinkMode;
+      e.target.textContent = drinkMode ? "🍻 微醺酒桌版" : "🥤 无酒精聚会版";
+      if (window.PartySFX) window.PartySFX.tap();
+    };
+    resetDeck();
+  </script>
+</body>
+</html>

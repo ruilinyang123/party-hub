@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>鳄鱼咬手 · 机关牙齿 · PARTY HUB</title>
+  <link rel="stylesheet" href="/arcade-ui.css?v=210" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    html, body { height: 100dvh; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; display: flex; flex-direction: column; }
+    body {
+      background-color: #FFF5DC;
+      background-image: radial-gradient(rgba(18,18,18,0.11) 1.5px, transparent 1.5px);
+      background-size: 16px 16px;
+      color: #121212;
+      transition: background-color 0.2s;
+    }
+    body.bitten { background-color: #FF4D5A; animation: shake 0.36s ease; }
+    @keyframes shake {
+      0%,100%{transform:translate(0,0)} 20%{transform:translate(-8px,4px)} 40%{transform:translate(8px,-4px)} 60%{transform:translate(-6px,-3px)} 80%{transform:translate(6px,3px)}
+    }
+    .hud {
+      padding: calc(10px + env(safe-area-inset-top)) 12px 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .stage {
+      flex: 1; max-width: 520px; width: 100%; margin: 0 auto; padding: 8px 14px calc(16px + env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    }
+    .croc-head {
+      background: #16a34a; border: 4px solid #121212; border-radius: 26px;
+      padding: 16px 14px 18px; box-shadow: 6px 6px 0 #121212; position: relative;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .eyes { display: flex; justify-content: space-between; padding: 0 24px; }
+    .eye {
+      width: 44px; height: 44px; border-radius: 50%; background: #fff; border: 3.5px solid #121212;
+      display: flex; align-items: center; justify-content: center; font-size: 20px;
+    }
+    .mouth {
+      background: #3b0a12; border: 4px solid #121212; border-radius: 20px;
+      padding: 14px 12px; box-shadow: inset 0 10px 24px rgba(0,0,0,0.65);
+    }
+    .teeth { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .tooth {
+      height: 68px; border-radius: 14px 14px 20px 20px;
+      background: #FFFDF7; border: 3.5px solid #121212;
+      box-shadow: 0 7px 0 #121212; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; font-weight: 900; color: #121212;
+      transition: transform 0.08s, box-shadow 0.08s, background 0.12s;
+    }
+    .tooth:active { transform: translateY(4px); box-shadow: 0 3px 0 #121212; }
+    .tooth.down {
+      transform: translateY(7px); box-shadow: 0 0 0 #121212;
+      background: #64748b; color: rgba(255,255,255,0.45); pointer-events: none;
+    }
+    .tooth.boom {
+      background: #FF4D5A; color: #fff; transform: scale(1.08);
+      box-shadow: 0 0 0 4px #FFD23F, 0 6px 0 #121212;
+    }
+    .status-card {
+      background: #fff; border: 3.5px solid #121212; border-radius: 18px;
+      padding: 12px 14px; box-shadow: 4px 4px 0 #121212; text-align: center;
+    }
+    .trap-pills { display: flex; gap: 6px; }
+    .tp {
+      padding: 6px 10px; border-radius: 10px; border: 2.5px solid #121212; background: #fff;
+      font-size: 12px; font-weight: 900; cursor: pointer; box-shadow: 2px 2px 0 #121212;
+    }
+    .tp.active { background: #FFD23F; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <a class="arc-btn gold sm" href="/">← 大厅</a>
+    <div class="trap-pills" id="traps">
+      <button class="tp active" data-n="1" type="button">1 颗雷</button>
+      <button class="tp" data-n="2" type="button">2 颗雷</button>
+      <button class="tp" data-n="3" type="button">3 颗雷</button>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="status-card">
+      <div style="font-size:20px;font-weight:900;" id="st-title">🐊 轮流伸手按 1 颗牙齿！</div>
+      <div style="font-size:12.5px;color:#52525b;font-weight:700;margin-top:3px;" id="st-sub">已安全按下 0 颗 · 藏着 1 颗机关牙</div>
+    </div>
+
+    <div class="croc-head">
+      <div class="eyes">
+        <div class="eye" id="eye-l">👀</div>
+        <div style="font-weight:900;color:#fff;font-size:15px;align-self:center;text-shadow:2px 2px 0 #121212;">CROC BITE</div>
+        <div class="eye" id="eye-r">👀</div>
+      </div>
+      <div class="mouth">
+        <div class="teeth" id="teeth"></div>
+      </div>
+    </div>
+
+    <button class="arc-btn gold full" id="btn-new" type="button">🔄 换一局新的机关牙</button>
+  </div>
+
+  <script src="/sfx.js?v=210"></script>
+  <script>
+    let trapCount = 1;
+    let traps = new Set();
+    let pressed = new Set();
+    let over = false;
+
+    function initGame() {
+      over = false;
+      pressed.clear();
+      traps.clear();
+      document.body.classList.remove("bitten");
+      document.getElementById("eye-l").textContent = "👀";
+      document.getElementById("eye-r").textContent = "👀";
+      while (traps.size < trapCount) traps.add(Math.floor(Math.random() * 12));
+      render();
+    }
+
+    function render() {
+      const box = document.getElementById("teeth");
+      box.innerHTML = Array.from({ length: 12 }, (_, i) => {
+        const isDown = pressed.has(i);
+        const isBoom = over && traps.has(i);
+        return `<button class="tooth ${isDown && !isBoom ? "down" : ""} ${isBoom ? "boom" : ""}" data-i="${i}" type="button">${isBoom ? "💥" : isDown ? "✓" : (i + 1)}</button>`;
+      }).join("");
+      const st = document.getElementById("st-title");
+      const sub = document.getElementById("st-sub");
+      if (over) {
+        st.textContent = "💥 咔嚓！咬中了！接受惩罚吧！";
+        sub.textContent = `坚持了 ${pressed.size - 1} 颗安全牙 · 点击下方立刻开下一局`;
+      } else {
+        st.textContent = "🐊 轮流伸手按 1 颗牙齿！";
+        sub.textContent = `已安全按下 ${pressed.size} / ${12 - trapCount} 颗 · 剩余 ${12 - pressed.size} 颗中藏着 ${trapCount} 颗雷`;
+      }
+      box.querySelectorAll(".tooth").forEach(btn => {
+        btn.onclick = () => {
+          if (over) return;
+          const idx = Number(btn.dataset.i);
+          if (pressed.has(idx)) return;
+          pressed.add(idx);
+          if (traps.has(idx)) {
+            over = true;
+            document.body.classList.add("bitten");
+            document.getElementById("eye-l").textContent = "😈";
+            document.getElementById("eye-r").textContent = "😈";
+            if (window.PartySFX) window.PartySFX.slam();
+            if (navigator.vibrate) navigator.vibrate([120, 50, 200]);
+          } else {
+            if (window.PartySFX) window.PartySFX.tap();
+            if (pressed.size >= 12 - trapCount) {
+              over = true;
+              if (window.PartySFX) window.PartySFX.pop();
+            }
+          }
+          render();
+        };
+      });
+    }
+
+    document.querySelectorAll("#traps .tp").forEach(b => {
+      b.onclick = () => {
+        trapCount = Number(b.dataset.n);
+        document.querySelectorAll("#traps .tp").forEach(x => x.classList.toggle("active", x === b));
+        if (window.PartySFX) window.PartySFX.tap();
+        initGame();
+      };
+    });
+    document.getElementById("btn-new").onclick = () => { if (window.PartySFX) window.PartySFX.pop(); initGame(); };
+    initGame();
+  </script>
+</body>
+</html>
