@@ -112,15 +112,42 @@
     els.modal.hidden = false;
   }
 
+  const STAGE_BADGE = {
+    "werewolf": "B 圆桌",
+    "onuw-online": "B 圆桌",
+    "avalon-online": "B 圆桌",
+    "undercover-online": "A 波普",
+    "taboo-online": "A 波普",
+    "justone-online": "A 波普",
+    "fakeartist-online": "A 波普",
+    "holdem-online": "C 牌桌",
+    "classic-dice": "C 牌桌",
+    "classic-turtle-soup": "B 剧场",
+  };
+
   function renderCategories() {
     if (!els.catGrid) return;
     els.catGrid.innerHTML = state.categories.map((c) => `
-      <button class="cat-tile ${c.id === state.activeGroup ? "active" : ""}" data-group="${esc(c.id)}" type="button">
-        <div class="cat-kicker">${esc(c.kicker)}</div>
-        <div class="cat-title serif">${esc(c.name)}</div>
-        <div class="cat-meta">${esc(c.meta)}</div>
+      <button class="v2-cat-btn ${c.id === state.activeGroup ? "active" : ""}" data-group="${esc(c.id)}" type="button">
+        ${esc(c.name)}
       </button>
     `).join("");
+  }
+
+  function openGameSheet(g) {
+    const modal = document.getElementById("v2-game-modal");
+    if (!modal) { window.location.href = g.path; return; }
+    const fullUrl = /^https?:\/\//i.test(g.path) ? g.path : new URL(g.path, window.location.origin).href;
+    document.getElementById("v2-gm-title").textContent = g.name;
+    document.getElementById("v2-gm-art").style.backgroundImage = g.art ? `url('${g.art}')` : "none";
+    document.getElementById("v2-gm-meta").textContent = `${g.players} · ${g.tag || ""}`;
+    document.getElementById("v2-gm-desc").textContent = g.description || "";
+    document.getElementById("v2-gm-play").href = g.path;
+    document.getElementById("v2-gm-qr").onclick = () => {
+      modal.hidden = true;
+      openQrModal({ title: g.name, desc: `${g.players} · ${g.tag || ""}`, url: fullUrl });
+    };
+    modal.hidden = false;
   }
 
   function renderShelf() {
@@ -129,80 +156,120 @@
     if (els.shelfTitle && cat) els.shelfTitle.textContent = cat.name;
 
     const list = state.games.filter((g) => g.enabled !== false && g.group === state.activeGroup);
-    els.grid.className = cat && cat.featured ? "card-shelf featured" : "card-shelf";
+    els.grid.className = "v2-cart-grid";
 
-    els.grid.innerHTML = list.map((g) => {
-      const fullUrl = /^https?:\/\//i.test(g.path) ? g.path : new URL(g.path, window.location.origin).href;
+    els.grid.innerHTML = list.map((g, idx) => {
+      const sBadge = STAGE_BADGE[g.id] || "直达";
+      const rot = idx % 2 === 0 ? -0.6 : 0.6;
       return `
-        <div class="flip-scene">
-          <div class="flip-card">
-            <div class="card-face card-front">
-              ${g.art
-                ? `<img class="card-art" src="${esc(g.art)}" alt="${esc(g.name)}" loading="lazy" />`
-                : `<div class="card-front-typo"><div class="typo-frame"></div><div class="typo-num">${esc(g.code || "GAME")}</div><div class="typo-emblem serif">${esc(g.emblem || "PLAY")}</div><div></div></div>`
-              }
-              <div class="card-front-caption">
-                <h3 class="serif">${esc(g.name)}</h3>
-                <div class="card-front-sub">
-                  <span>${esc(g.players)}</span>
-                  <span>轻点翻牌 ↻</span>
-                </div>
-              </div>
-            </div>
-            <div class="card-face card-back">
-              <div class="card-back-top">
-                <div class="card-back-tag">${esc(g.tag || g.players)}</div>
-                <h3 class="serif">${esc(g.name)}</h3>
-                <p>${esc(g.description)}</p>
-              </div>
-              <div class="card-back-actions">
-                <a class="btn btn-gold" href="${esc(g.path)}" onclick="event.stopPropagation()">进入游戏</a>
-                <div class="card-back-row">
-                  <button class="btn btn-sm btn-qr-card" data-name="${esc(g.name)}" data-desc="${esc(g.players)} · ${esc(g.tag || "")}" data-url="${esc(fullUrl)}" type="button">扫码</button>
-                  <button class="btn btn-sm btn-flip-back" type="button">翻回</button>
-                </div>
-              </div>
-            </div>
+        <div class="arc-cart" data-gid="${esc(g.id)}" style="transform:rotate(${rot}deg)">
+          <span class="arc-cart-stage">${esc(sBadge)}</span>
+          <span class="arc-cart-badge">${esc(g.players)}</span>
+          <div class="arc-cart-bg" style="background-image:url('${esc(g.art || "")}')"></div>
+          <div class="arc-cart-info">
+            <div class="arc-cart-name">${esc(g.name)}</div>
+            <div class="arc-cart-sub">${esc(g.tag || "")}</div>
           </div>
         </div>
       `;
     }).join("");
 
-    els.grid.querySelectorAll(".flip-scene").forEach((scene) => {
-      scene.addEventListener("click", (e) => {
-        if (e.target.closest("a, button")) return;
-        scene.querySelector(".flip-card").classList.toggle("is-flipped");
-        playFlipSound();
+    els.grid.querySelectorAll(".arc-cart").forEach((card) => {
+      card.addEventListener("click", () => {
+        const g = list.find((x) => x.id === card.dataset.gid);
+        if (!g) return;
+        if (window.PartySFX) window.PartySFX.pop();
+        else playFlipSound();
+        openGameSheet(g);
       });
     });
+  }
 
-    els.grid.querySelectorAll(".btn-flip-back").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        btn.closest(".flip-card").classList.remove("is-flipped");
-        playFlipSound();
-      });
-    });
-
-    els.grid.querySelectorAll(".btn-qr-card").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openQrModal({ title: btn.dataset.name, desc: btn.dataset.desc, url: btn.dataset.url });
-      });
+  /* v2.0 零表单 4 位数字拨盘入房 */
+  let kpCode = [];
+  function renderKeypadModal() {
+    const slots = document.getElementById("v2-kp-slots");
+    const grid = document.getElementById("v2-kp-grid");
+    const err = document.getElementById("v2-kp-err");
+    if (!slots || !grid) return;
+    slots.innerHTML = [0, 1, 2, 3].map((i) => `<div class="arc-kp-slot ${kpCode[i] ? "filled" : ""}">${kpCode[i] || ""}</div>`).join("");
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "go"];
+    grid.innerHTML = keys.map((k) => {
+      const cls = k === "del" ? "del" : k === "go" ? "go" : "";
+      const txt = k === "del" ? "⌫ 删除" : k === "go" ? "进入 →" : k;
+      return `<button class="arc-kp-key ${cls}" data-k="${k}" type="button">${txt}</button>`;
+    }).join("");
+    grid.querySelectorAll(".arc-kp-key").forEach((btn) => {
+      btn.onclick = async () => {
+        const k = btn.dataset.k;
+        if (err) err.textContent = "";
+        if (k === "del") {
+          if (window.PartySFX) window.PartySFX.tap();
+          kpCode.pop();
+          renderKeypadModal();
+        } else if (k === "go") {
+          if (kpCode.length < 4) {
+            if (window.PartySFX) window.PartySFX.slam();
+            if (err) err.textContent = "请先按满 4 位房间号";
+            return;
+          }
+          const code = kpCode.join("");
+          try {
+            const isHost = document.documentElement.getAttribute("data-role") === "host";
+            const resp = await fetch(`/hub-api/api/rooms/${encodeURIComponent(code)}/join`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ playerName: isHost ? "大屏主机" : "" }),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(data.error || "房间不存在，请核对 4 位房号");
+            localStorage.setItem("party-hub-room-session-v1", JSON.stringify({
+              code: data.room.code, token: data.me.token, playerId: data.me.id,
+            }));
+            if (window.PartySFX) window.PartySFX.pop();
+            document.getElementById("v2-kp-modal").hidden = true;
+            window.location.href = `/?room=${encodeURIComponent(data.room.code)}`;
+          } catch (e) {
+            if (window.PartySFX) window.PartySFX.slam();
+            if (err) err.textContent = e.message;
+          }
+        } else if (kpCode.length < 4) {
+          if (window.PartySFX) window.PartySFX.tap();
+          kpCode.push(k);
+          renderKeypadModal();
+        }
+      };
     });
   }
 
   function bindEvents() {
     if (els.catGrid) {
       els.catGrid.addEventListener("click", (e) => {
-        const tile = e.target.closest(".cat-tile");
+        const tile = e.target.closest(".v2-cat-btn");
         if (!tile) return;
         state.activeGroup = tile.dataset.group;
         renderCategories();
         renderShelf();
-        playFlipSound();
+        if (window.PartySFX) window.PartySFX.tap();
       });
     }
+    const btnKp = document.getElementById("btn-v2-keypad");
+    const kpModal = document.getElementById("v2-kp-modal");
+    const kpClose = document.getElementById("v2-kp-close");
+    if (btnKp && kpModal) {
+      btnKp.addEventListener("click", () => {
+        if (window.PartySFX) window.PartySFX.tap();
+        kpCode = [];
+        renderKeypadModal();
+        kpModal.hidden = false;
+      });
+    }
+    if (kpClose && kpModal) kpClose.addEventListener("click", () => { kpModal.hidden = true; });
+    if (kpModal) kpModal.addEventListener("click", (e) => { if (e.target === kpModal) kpModal.hidden = true; });
+    const gmModal = document.getElementById("v2-game-modal");
+    const gmClose = document.getElementById("v2-gm-close");
+    if (gmClose && gmModal) gmClose.addEventListener("click", () => { gmModal.hidden = true; });
+    if (gmModal) gmModal.addEventListener("click", (e) => { if (e.target === gmModal) gmModal.hidden = true; });
     if (els.btnHubQr) {
       els.btnHubQr.addEventListener("click", () => {
         if (window.PartyRoomWidget) window.PartyRoomWidget.openInviteQr(false);

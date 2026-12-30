@@ -4,8 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>联机桌游室 · PARTY HUB</title>
-  <link rel="stylesheet" href="/style.css?v=125" />
-  <link rel="stylesheet" href="/room-widget.css?v=125" />
+  <link rel="stylesheet" href="/style.css?v=200" />
+  <link rel="stylesheet" href="/room-widget.css?v=200" />
+  <link rel="stylesheet" href="/arcade-ui.css?v=200" />
   <style>
     .play-wrap { max-width: 1120px; margin: 0 auto; padding: 14px 16px calc(44px + env(safe-area-inset-bottom, 0px)); position: relative; z-index: 2; }
 
@@ -189,6 +190,7 @@
         <button class="role-btn active" data-role="guest" type="button">手机</button>
         <button class="role-btn" data-role="host" type="button">大屏</button>
       </div>
+      <button class="icon-btn" id="play-skin-btn" type="button" title="切换皮肤">🧧 皮肤</button>
       <a class="icon-btn" href="/ledger/" style="text-decoration:none;display:inline-flex;align-items:center;">筹码</a>
       <button class="icon-btn" id="play-qr-btn" type="button">扫码</button>
     </div>
@@ -246,6 +248,7 @@
 
   <script src="/vendor/qrcode.min.js"></script>
   <script src="/hub-api/socket.io/socket.io.js"></script>
-  <script src="/play.js?v=126"></script>
+  <script src="/sfx.js?v=200"></script>
+  <script src="/play.js?v=200"></script>
 </body>
 </html>

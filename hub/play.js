@@ -180,8 +180,92 @@
     return "";
   }
 
-  // ==================== 渲染入口 ====================
+  // ==================== 渲染入口 & v2.0 舞台引擎 ====================
+  function applyStageTheme() {
+    const gt = state.game ? state.game.type : state.targetGame;
+    const isTable = ["werewolf", "onuw", "avalon"].includes(gt);
+    const isFelt = gt === "holdem";
+    const ph = state.game?.phase || "";
+    const isDay = ["day_speak", "day_vote", "day_reveal", "discuss", "vote", "propose", "vote_team", "ended"].includes(ph);
+    document.body.className = [
+      !state.game ? "stage-pop" : isTable ? "stage-table" : isFelt ? "stage-felt" : "stage-pop",
+      isTable && isDay ? "stage-day" : "",
+    ].filter(Boolean).join(" ");
+  }
+
+  /* 通用 360° 椭圆圆桌渲染器（自己在 6 点钟 + SVG 发光指向射线） */
+  function mountRoundTable(container, opts) {
+    if (!container) return;
+    const { players, meId, aliveSet, selectedIds, lineColor = "#FF4D5A", selClass = "sel", centerHtml = "", getBadge, onSeatClick } = opts;
+    container.innerHTML = `<svg class="rt-lines"></svg><div class="rt-oval">${centerHtml}</div>`;
+    const svg = container.querySelector(".rt-lines");
+
+    // 把自己排到索引 0（6 点钟位置），其余严格顺时针保持相对顺序
+    const myIdx = Math.max(0, players.findIndex((p) => p.id === meId));
+    const ordered = [...players.slice(myIdx), ...players.slice(0, myIdx)];
+
+    const layout = () => {
+      container.querySelectorAll(".rt-seat").forEach((n) => n.remove());
+      const W = container.clientWidth || 340;
+      const H = container.clientHeight || 340;
+      const isPad = state.role === "host";
+      const rx = Math.min(W * 0.41, isPad ? 275 : 158);
+      const ry = Math.min(H * 0.40, isPad ? 205 : 162);
+      const cx = W / 2;
+      const cy = H / 2;
+      const coords = {};
+
+      ordered.forEach((p, idx) => {
+        const ang = Math.PI / 2 + (idx / Math.max(1, ordered.length)) * Math.PI * 2;
+        const x = cx + Math.cos(ang) * rx;
+        const y = cy + Math.sin(ang) * ry;
+        coords[p.id] = { x, y };
+
+        const dead = aliveSet && !aliveSet.has(p.id);
+        const sel = selectedIds && selectedIds.has(p.id);
+        const isMe = p.id === meId;
+        const badge = getBadge ? getBadge(p) : null;
+        const el = document.createElement("div");
+        el.className = `rt-seat ${isMe ? "is-me" : ""} ${sel ? selClass : ""} ${dead ? "dead" : ""}`;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.innerHTML = `
+          <div class="rt-ring">
+            <span class="rt-no">${p.seat}</span>
+            <span>${dead ? "💀" : esc(p.avatar)}</span>
+            ${badge ? `<span class="rt-mark ${badge.cls || ""}">${esc(badge.text)}</span>` : ""}
+          </div>
+          <div class="rt-name">${esc(p.name)}</div>
+        `;
+        if (onSeatClick && !dead) {
+          el.onclick = () => {
+            if (window.PartySFX) window.PartySFX.tap();
+            onSeatClick(p);
+          };
+        }
+        container.appendChild(el);
+      });
+
+      // 绘制自己 -> 选中目标的发光射线
+      const targets = selectedIds ? [...selectedIds].filter((id) => id !== meId && coords[id]) : [];
+      if (coords[meId] && targets.length) {
+        const a = coords[meId];
+        svg.innerHTML = `
+          <defs><marker id="rt-ar" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="${lineColor}"/></marker></defs>
+          ${targets.map((tid) => {
+            const b = coords[tid];
+            return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${lineColor}" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round" opacity="0.9" marker-end="url(#rt-ar)"/>`;
+          }).join("")}
+        `;
+      } else {
+        svg.innerHTML = "";
+      }
+    };
+    requestAnimationFrame(layout);
+  }
+
   function render() {
+    applyStageTheme();
     const pill = document.getElementById("play-room-pill");
     const me = myPlayer();
     pill.textContent = state.room && me ? `房号 ${state.room.code} · ${me.seat || "?"}号 ${me.name}` : "未入房";
@@ -209,56 +293,75 @@
     else if (g.type === "fakeartist") renderFakeArtist(root, g, me);
   }
 
+  let joinDigits = null;
   function renderJoinGate(root) {
     const meta = GAME_META[state.targetGame] || GAME_META.werewolf;
-    const urlRoom = new URLSearchParams(window.location.search).get("room") || "";
+    const urlRoom = (new URLSearchParams(window.location.search).get("room") || "").replace(/\D/g, "").slice(0, 4);
+    if (joinDigits === null) joinDigits = urlRoom ? urlRoom.split("") : [];
     const isPad = state.role === "host";
 
-    if (isPad) {
-      // Pad 大屏模式：不需要输入昵称！超大号 4 位房号输入直连大屏
-      root.innerHTML = `
-        <div class="pad-big-join">
-          <div class="play-kicker" style="font-size:14px;">BIG SCREEN · 平板公屏模式</div>
-          <h1 class="serif" style="font-size:38px;font-weight:900;margin:8px 0 6px;">${esc(meta.name)}</h1>
-          <p style="font-size:16px;color:var(--text-muted);">无需起昵称，输入 4 位房间号即可作为大屏引导全场</p>
-          ${state.error ? `<div class="rw-alert" style="margin-top:14px;">${esc(state.error)}</div>` : ""}
-          <input class="pad-code-input" id="g-code" inputmode="numeric" value="${esc(urlRoom)}" placeholder="2027" maxlength="6" />
-          <div class="cta-2" style="max-width:440px;margin:0 auto;">
-            <button class="big-cta btn-gold" id="g-btn-join" type="button" style="font-size:18px;padding:18px;">📺 大屏加入房间</button>
-            <button class="big-cta btn" id="g-btn-create" type="button" style="font-size:18px;padding:18px;">➕ 新建大屏房间</button>
-          </div>
+    root.innerHTML = `
+      <div class="arc-kp-wrap" style="${isPad ? "max-width:520px;margin-top:26px;" : ""}">
+        <div style="text-align:center;">
+          <div style="font-size:11px;font-weight:900;letter-spacing:1.5px;color:#b45309;">${isPad ? "📺 PAD 大屏模式 · 无需起昵称" : "🎮 零表单极速入房"}</div>
+          <h2 class="serif" style="font-size:${isPad ? "30px" : "24px"};font-weight:900;margin:4px 0;">${esc(meta.name)}</h2>
+          <p style="font-size:12.5px;color:#52525b;">${esc(meta.tip)} · 按 4 位房号直接进桌</p>
         </div>
-      `;
-    } else {
-      root.innerHTML = `
-        <div class="rw-panel" style="max-width:440px;margin:18px auto;">
-          <h3 class="serif">${esc(meta.name)}</h3>
-          <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px;">${esc(meta.tip)}。先进入房间即可同步座位与全局筹码！</p>
-          ${state.error ? `<div class="rw-alert">${esc(state.error)}</div>` : ""}
-          <div class="rw-field"><label>你的昵称（留空随机）</label><input class="rw-input" id="g-nick" maxlength="16" placeholder="随时可改" /></div>
-          <div class="rw-field"><label>输入 4 位房间号（直接开新房可留空）</label><input class="rw-input" id="g-code" inputmode="numeric" value="${esc(urlRoom)}" placeholder="如 2027" maxlength="8" /></div>
-          <div class="cta-2">
-            <button class="btn btn-gold" id="g-btn-join" type="button">加入房间</button>
-            <button class="btn" id="g-btn-create" type="button">创建新房间</button>
-          </div>
+        ${state.error ? `<div class="rw-alert" style="margin-top:10px;">${esc(state.error)}</div>` : ""}
+        <div class="arc-kp-slots">
+          ${[0, 1, 2, 3].map((i) => `<div class="arc-kp-slot ${joinDigits[i] ? "filled" : ""}">${joinDigits[i] || ""}</div>`).join("")}
         </div>
-      `;
-    }
-    root.querySelector("#g-btn-create").onclick = async () => {
+        <div class="arc-kp-grid">
+          ${["1","2","3","4","5","6","7","8","9","del","0","go"].map((k) => {
+            const cls = k === "del" ? "del" : k === "go" ? "go" : "";
+            const txt = k === "del" ? "⌫ 删除" : k === "go" ? "加入 →" : k;
+            return `<button class="arc-kp-key ${cls}" data-k="${k}" type="button">${txt}</button>`;
+          }).join("")}
+        </div>
+        <button class="arc-btn gold full" id="g-btn-create" type="button" style="margin-top:12px;">➕ 没有房号？直接创建新房间</button>
+      </div>
+    `;
+
+    const doJoin = async () => {
       try {
-        const nick = isPad ? "大屏主机" : (root.querySelector("#g-nick")?.value || "");
-        const d = await api("/api/rooms", { method: "POST", body: JSON.stringify({ playerName: nick }) });
+        const code = joinDigits.join("");
+        if (code.length < 4) throw new Error("请先按满 4 位房间号，或点下方直接开新房");
+        const nick = isPad ? "大屏观战" : "";
+        const d = await api(`/api/rooms/${encodeURIComponent(code)}/join`, { method: "POST", body: JSON.stringify({ playerName: nick }) });
+        if (window.PartySFX) window.PartySFX.pop();
         saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
         connectSocket(d.room.code);
         await refreshGame();
-      } catch (e) { state.error = e.message; render(); }
+      } catch (e) {
+        if (window.PartySFX) window.PartySFX.slam();
+        state.error = e.message;
+        render();
+      }
     };
-    root.querySelector("#g-btn-join").onclick = async () => {
+
+    root.querySelectorAll(".arc-kp-key").forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.k;
+        state.error = "";
+        if (k === "del") {
+          if (window.PartySFX) window.PartySFX.tap();
+          joinDigits.pop();
+          render();
+        } else if (k === "go") {
+          doJoin();
+        } else if (joinDigits.length < 4) {
+          if (window.PartySFX) window.PartySFX.tap();
+          joinDigits.push(k);
+          render();
+        }
+      };
+    });
+
+    root.querySelector("#g-btn-create").onclick = async () => {
       try {
-        const code = root.querySelector("#g-code").value.trim();
-        if (!code) throw new Error("请输入 4 位房间号，或点击新建房间");
-        const nick = isPad ? "大屏观战" : (root.querySelector("#g-nick")?.value || "");
-        const d = await api(`/api/rooms/${encodeURIComponent(code)}/join`, { method: "POST", body: JSON.stringify({ playerName: nick }) });
+        if (window.PartySFX) window.PartySFX.pop();
+        const nick = isPad ? "大屏主机" : "";
+        const d = await api("/api/rooms", { method: "POST", body: JSON.stringify({ playerName: nick }) });
         saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
         connectSocket(d.room.code);
         await refreshGame();
@@ -545,31 +648,36 @@
         `;
       }
     } else if (g.phase === "day_speak" || g.phase === "day_vote") {
+      const roleArt = WW_ROLE_ART[g.myRole] || "/assets/cards/werewolf-king.jpg";
       bodyHtml = `
-        <div class="rw-panel">
-          ${g.phase === "day_speak" && !isScreen ? `
-            <div class="mark-bar">
-              <button class="mark-btn ${state.activeMark === "good" ? "active" : ""}" data-mk="good" type="button">✅ 好人</button>
-              <button class="mark-btn ${state.activeMark === "evil" ? "active" : ""}" data-mk="evil" type="button">🐺 踩狼</button>
-              <button class="mark-btn ${state.activeMark === "sus" ? "active" : ""}" data-mk="sus" type="button">❓ 存疑</button>
-              <button class="mark-btn ${state.activeMark === "clear" ? "active" : ""}" data-mk="clear" type="button">🧹 清除</button>
+        <div class="rt-arena" id="ww-rt-arena"></div>
+        ${!isScreen ? `
+          <div class="rt-dock">
+            <div class="arc-peek-card" id="ww-peek-art">
+              <div class="arc-peek-bg" style="background-image:url('${roleArt}')"></div>
+              <div class="arc-peek-cover"><div style="font-size:24px;">🎴</div><div style="font-size:11px;font-weight:900;color:var(--arc-gold);margin-top:4px;">按住掀角<br/>看原画底牌</div></div>
+              <div class="arc-peek-label">${esc(g.myRoleName || "观察者")}</div>
             </div>
-          ` : ""}
-          <div class="seat-grid">
-            ${g.players.map((p) => {
-              const dead = !aliveSet.has(p.id);
-              const sel = state.selectedIds.has(p.id);
-              const badge = dead ? "" : g.phase === "day_vote" ? (g.votedIds.includes(p.id) ? `<span class="tag-pill tag-good">已投</span>` : `<span class="tag-pill">思考中</span>`) : markTagHtml(p.id);
-              return `<button class="seat-btn ${dead ? "dead" : ""} ${sel ? "sel-red" : ""}" data-pid="${p.id}" type="button"><div class="seat-top"><span class="seat-no">${p.seat}号</span>${badge}</div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div>${dead ? `<div class="out-stamp">OUT</div>` : ""}</button>`;
-            }).join("")}
+            <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+              ${g.phase === "day_speak" ? `
+                <div class="mark-bar" style="margin-bottom:0;">
+                  <button class="mark-btn ${state.activeMark === "good" ? "active" : ""}" data-mk="good" type="button">✅ 好人</button>
+                  <button class="mark-btn ${state.activeMark === "evil" ? "active" : ""}" data-mk="evil" type="button">🐺 踩狼</button>
+                  <button class="mark-btn ${state.activeMark === "sus" ? "active" : ""}" data-mk="sus" type="button">❓ 存疑</button>
+                  <button class="mark-btn ${state.activeMark === "clear" ? "active" : ""}" data-mk="clear" type="button">🧹 清标</button>
+                </div>
+                <button class="arc-btn gold full" id="ww-to-vote">发言结束 · 进入放逐投票 ➡</button>
+              ` : `
+                <div class="cta-2">
+                  <button class="arc-btn red full" id="ww-vote-ok" ${!amAlive || !state.selectedIds.size ? "disabled" : ""}>🗳️ 投选出局</button>
+                  <button class="arc-btn dark full" id="ww-vote-skip" ${!amAlive ? "disabled" : ""}>弃票</button>
+                </div>
+              `}
+            </div>
           </div>
-          ${g.phase === "day_speak"
-            ? `<button class="big-cta btn-gold" id="ww-to-vote">全员发言结束 · 进入放逐投票 ➡</button>`
-            : isScreen
-              ? `<button class="big-cta btn-gold" id="ww-force-rev">大屏亮票结算（已投 ${g.votedIds.length}/${g.aliveIds.length}）</button>`
-              : `<div class="cta-2"><button class="big-cta" style="background:#d93848;color:#fff;" id="ww-vote-ok" ${!amAlive || !state.selectedIds.size ? "disabled" : ""}>🗳️ 投选出局</button><button class="big-cta btn" id="ww-vote-skip" ${!amAlive ? "disabled" : ""}>弃票</button></div>`
-          }
-        </div>
+        ` : (g.phase === "day_speak"
+          ? `<button class="arc-btn gold full" id="ww-to-vote">全员发言结束 · 进入放逐投票 ➡</button>`
+          : `<button class="arc-btn gold full" id="ww-force-rev">大屏亮票结算（已投 ${g.votedIds.length}/${g.aliveIds.length}）</button>`)}
       `;
     } else if (g.phase === "day_reveal") {
       const rev = g.lastVoteReveal || {};
@@ -684,7 +792,43 @@
     if (wSk) wSk.onclick = () => sendAction({ action: "witch_act", mode: "skip" });
 
     const tV = root.querySelector("#ww-to-vote");
-    if (tV) tV.onclick = () => sendAction({ action: "to_vote" });
+    if (tV) tV.onclick = () => { if (window.PartySFX) window.PartySFX.pop(); sendAction({ action: "to_vote" }); };
+    const wwRt = root.querySelector("#ww-rt-arena");
+    if (wwRt) {
+      mountRoundTable(wwRt, {
+        players: g.players,
+        meId: me.id,
+        aliveSet,
+        selectedIds: state.selectedIds,
+        lineColor: g.phase === "day_vote" ? "#FF4D5A" : "#FFD23F",
+        selClass: "sel",
+        centerHtml: `
+          <div style="font-size:32px;">${g.phase === "day_vote" ? "⚖️" : "☀️"}</div>
+          <div style="font-size:17px;font-weight:900;color:var(--arc-gold);margin-top:4px;">${g.phase === "day_vote" ? "白天放逐公投" : `第 ${g.day} 天发言`}</div>
+          <div style="font-size:11px;opacity:.82;margin-top:4px;">${g.phase === "day_vote" ? `已投 ${g.votedIds.length}/${g.aliveIds.length} 人` : "点圆桌头像可贴私密标记"}</div>
+        `,
+        getBadge: (p) => {
+          if (g.phase === "day_vote") return g.votedIds.includes(p.id) ? { cls: "good", text: "已投" } : null;
+          const m = state.marks[p.id];
+          if (m === "good") return { cls: "good", text: "好人" };
+          if (m === "evil") return { cls: "wolf", text: "踩狼" };
+          if (m === "sus") return { cls: "sus", text: "存疑" };
+          return null;
+        },
+        onSeatClick: (p) => {
+          if (g.phase === "day_speak" && !isScreen) {
+            if (state.activeMark === "clear") delete state.marks[p.id];
+            else state.marks[p.id] = state.activeMark;
+            render();
+          } else {
+            state.selectedIds = new Set([p.id]);
+            render();
+          }
+        },
+      });
+    }
+    const wwPeekArt = root.querySelector("#ww-peek-art");
+    if (wwPeekArt && window.PartySFX) window.PartySFX.bindPeek(wwPeekArt);
     const vOk = root.querySelector("#ww-vote-ok");
     if (vOk) vOk.onclick = () => sendAction({ action: "vote", targetId: [...state.selectedIds][0] });
     const vSk = root.querySelector("#ww-vote-skip");
@@ -759,12 +903,12 @@
             `}
           `
         ) : g.phase === "discuss" ? `
-          ${!isScreen && g.myLogs.length ? `<div style="padding:12px;border-radius:10px;background:var(--pill-bg);margin-bottom:12px;"><b>我的夜间情报：</b>${g.myLogs.map(esc).join("；")}</div>` : ""}
-          <div class="seat-grid">${g.players.map((p) => `<div class="seat-btn"><div class="seat-top"><span class="seat-no">${p.seat}号</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></div>`).join("")}</div>
-          <button class="big-cta btn-gold" id="onuw-to-vote">讨论结束 · 全员同时投票 ➡</button>
+          <div class="rt-arena" id="onuw-rt-arena"></div>
+          ${!isScreen && g.myLogs.length ? `<div style="padding:12px;border-radius:12px;background:rgba(0,0,0,0.45);border:1.5px solid var(--arc-gold);margin-bottom:10px;"><b>📌 我的夜间情报：</b>${g.myLogs.map(esc).join("；")}</div>` : ""}
+          <button class="arc-btn gold full" id="onuw-to-vote">讨论结束 · 全员同时投票 ➡</button>
         ` : g.phase === "vote" ? `
-          <div class="seat-grid">${g.players.map((p) => `<button class="seat-btn ${p.id === me.id ? "dead" : ""} ${state.selectedIds.has(p.id) ? "sel-red" : ""}" data-pid="${p.id}" type="button"><div class="seat-top"><span class="seat-no">${p.seat}号</span><span class="tag-pill ${g.votedIds.includes(p.id) ? "tag-good" : ""}">${g.votedIds.includes(p.id) ? "已投" : ""}</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></button>`).join("")}</div>
-          ${isScreen ? `<button class="big-cta btn-gold" id="onuw-force-rev">大屏亮票揭晓最终身份</button>` : `<button class="big-cta" style="background:#d93848;color:#fff;" id="onuw-vote-ok" ${!state.selectedIds.size ? "disabled" : ""}>🗳️ 投票放逐选中玩家</button>`}
+          <div class="rt-arena" id="onuw-rt-arena"></div>
+          ${isScreen ? `<button class="arc-btn gold full" id="onuw-force-rev">大屏亮票揭晓最终身份</button>` : `<button class="arc-btn red full" id="onuw-vote-ok" ${!state.selectedIds.size ? "disabled" : ""}>🗳️ 投票放逐选中玩家</button>`}
         ` : `
           <div style="text-align:center;margin-bottom:12px;">中央 3 张底牌：<b>${g.revealAll.centerCards.map((c) => g.revealAll.roleNames[c]).join(" / ")}</b></div>
           <div class="seat-grid">${g.players.map((p) => {
@@ -808,7 +952,32 @@
     const bTD = root.querySelector("#onuw-to-disc");
     if (bTD) bTD.onclick = () => sendAction({ action: "to_discuss" });
     const bTV = root.querySelector("#onuw-to-vote");
-    if (bTV) bTV.onclick = () => sendAction({ action: "to_vote" });
+    if (bTV) bTV.onclick = () => { if (window.PartySFX) window.PartySFX.pop(); sendAction({ action: "to_vote" }); };
+    const onuwRt = root.querySelector("#onuw-rt-arena");
+    if (onuwRt) {
+      mountRoundTable(onuwRt, {
+        players: g.players,
+        meId: me.id,
+        selectedIds: state.selectedIds,
+        lineColor: g.phase === "vote" ? "#FF4D5A" : "#FFD23F",
+        selClass: "sel",
+        centerHtml: `
+          <div style="font-size:13px;font-weight:900;color:var(--arc-gold);">${g.phase === "vote" ? "🗳️ 投票指认狼人" : "☀️ 极速盘逻辑"}</div>
+          <div class="onuw-center-row">
+            <div class="onuw-cc"><span>🎴</span><span>底①</span></div>
+            <div class="onuw-cc"><span>🎴</span><span>底②</span></div>
+            <div class="onuw-cc"><span>🎴</span><span>底③</span></div>
+          </div>
+          <div style="font-size:10.5px;opacity:.8;margin-top:6px;">桌面 3 张中央底牌</div>
+        `,
+        getBadge: (p) => (g.phase === "vote" && g.votedIds.includes(p.id) ? { cls: "good", text: "已投" } : null),
+        onSeatClick: (p) => {
+          if (g.phase !== "vote" || p.id === me.id) return;
+          state.selectedIds = new Set([p.id]);
+          render();
+        },
+      });
+    }
     const bVO = root.querySelector("#onuw-vote-ok");
     if (bVO) bVO.onclick = () => sendAction({ action: "vote", targetId: [...state.selectedIds][0] });
     const bFR = root.querySelector("#onuw-force-rev");
@@ -878,6 +1047,12 @@
       `;
     } else if (g.phase === "speak" || g.phase === "vote") {
       bodyHtml = `
+        ${!isScreen && g.myWord ? `
+          <div class="arc-peek-word" id="uc-word-bar">
+            <div style="font-size:11px;font-weight:800;opacity:.82;">👇 按住掀开偷看你的秘密词（松手自动盖住防偷窥）</div>
+            <div style="font-size:28px;font-weight:900;margin-top:4px;" id="uc-word-val">🔒 按住掀开</div>
+          </div>
+        ` : ""}
         <div class="rw-panel">
           ${g.phase === "speak" && !isScreen ? `
             <div class="mark-bar">
@@ -951,6 +1126,15 @@
       peek.onpointerdown = () => { peek.textContent = `词：${g.myWord}`; };
       peek.onpointerup = peek.onpointerleave = () => { peek.textContent = "👁️ 按住偷看词"; };
     }
+    const wordBar = root.querySelector("#uc-word-bar");
+    const wordVal = root.querySelector("#uc-word-val");
+    if (wordBar && wordVal && window.PartySFX) {
+      window.PartySFX.bindPeek(
+        wordBar,
+        () => { wordVal.textContent = g.myWord || ""; },
+        () => { wordVal.textContent = "🔒 按住掀开"; }
+      );
+    }
     const flip = root.querySelector("#uc-flip-box");
     if (flip) flip.onclick = () => { state.flipped = !state.flipped; render(); };
     const ready = root.querySelector("#uc-ready");
@@ -994,7 +1178,8 @@
         ${g.questSizes.map((sz, i) => {
           const res = g.questResults[i];
           const cls = res ? (res.passed ? "pass" : "fail") : (i === g.questIdx ? "cur" : "");
-          return `<div class="quest-orb ${cls}"><div style="font-size:11px;">第${i + 1}轮</div><div style="font-size:16px;font-weight:900;">${res ? (res.passed ? "🛡️ 蓝胜" : `🗡️ 红胜(${res.fails}败)`) : `${sz}人`}</div></div>`;
+          const need2 = g.players.length >= 7 && i === 3 ? `<div style="font-size:9.5px;color:#fbbf24;">需2败</div>` : "";
+          return `<div class="quest-orb ${cls}"><div style="font-size:11px;">第${i + 1}轮</div><div style="font-size:15px;font-weight:900;">${res ? (res.passed ? "🛡️ 蓝胜" : `🗡️ 红胜(${res.fails}败)`) : `${sz}人`}</div>${need2}</div>`;
         }).join("")}
       </div>
     `;
@@ -1057,18 +1242,24 @@
         </div>
       `;
     } else if (g.phase === "propose") {
+      const avArt = AVALON_ROLE_ART[g.myRole] || "/assets/cards/avalon-cover.jpg";
       bodyHtml = `
-        <div class="rw-panel">
-          <h3><span>${isLeader && !isScreen ? `你是队长！请点选 ${g.needSize} 名出征队员（已选 ${state.selectedIds.size}/${g.needSize}）` : `等待队长 ${esc(leader?.name || "")} 挑选 ${g.needSize} 名队员`}</span></h3>
-          <div class="seat-grid">
-            ${g.players.map((p) => {
-              const sel = state.selectedIds.has(p.id);
-              const vis = !isScreen && visionMap[p.id] ? `<span class="tag-pill tag-evil">${esc(visionMap[p.id])}</span>` : "";
-              return `<button class="seat-btn ${sel ? "sel-blue" : ""}" data-pid="${p.id}" type="button"><div class="seat-top"><span class="seat-no">${p.seat}号${p.id === g.leaderId ? " 👑队长" : ""}</span>${vis}</div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></button>`;
-            }).join("")}
+        <div class="rt-arena" id="av-rt-arena"></div>
+        ${!isScreen ? `
+          <div class="rt-dock">
+            <div class="arc-peek-card" id="av-peek-art">
+              <div class="arc-peek-bg" style="background-image:url('${avArt}')"></div>
+              <div class="arc-peek-cover"><div style="font-size:24px;">⚔️</div><div style="font-size:11px;font-weight:900;color:var(--arc-gold);margin-top:4px;">按住掀角<br/>看原画底牌</div></div>
+              <div class="arc-peek-label">${esc(g.myRoleName || "骑士")}</div>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+              <div style="font-size:12.5px;font-weight:800;color:var(--arc-gold);">
+                ${isLeader ? `👑 你是队长！点圆桌选 ${g.needSize} 人（已选 ${state.selectedIds.size}/${g.needSize}）` : `等待队长 ${esc(leader?.name || "")} 选 ${g.needSize} 名队员`}
+              </div>
+              ${(isLeader || me.isHost) ? `<button class="arc-btn gold full" id="av-propose" ${state.selectedIds.size !== g.needSize ? "disabled" : ""}>⚔️ 提议这 ${g.needSize} 人出征 ➡</button>` : ""}
+            </div>
           </div>
-          ${(isLeader || me.isHost) && !isScreen ? `<button class="big-cta btn-gold" id="av-propose" ${state.selectedIds.size !== g.needSize ? "disabled" : ""}>确认提议这 ${g.needSize} 人出征 ➡</button>` : ""}
-        </div>
+        ` : ""}
       `;
     } else if (g.phase === "vote_team") {
       const teamNames = g.proposedTeam.map((id) => { const p = g.players.find((x) => x.id === id); return `${p?.seat}号${p?.name}`; }).join("、");
@@ -1139,6 +1330,34 @@
       peek.onpointerdown = () => { peek.textContent = g.myRoleName; };
       peek.onpointerup = peek.onpointerleave = () => { peek.textContent = "👁️ 按住看底牌"; };
     }
+    const avRt = root.querySelector("#av-rt-arena");
+    if (avRt) {
+      mountRoundTable(avRt, {
+        players: g.players,
+        meId: me.id,
+        selectedIds: state.selectedIds,
+        lineColor: "#FFD23F",
+        selClass: "sel-gold",
+        centerHtml: `
+          <div style="font-size:30px;">⚔️</div>
+          <div style="font-size:17px;font-weight:900;color:var(--arc-gold);margin-top:4px;">第 ${g.questIdx + 1} 轮组队</div>
+          <div style="font-size:11px;opacity:.85;margin-top:4px;">队长 ${leader?.seat}号 · 需选 ${g.needSize} 人</div>
+        `,
+        getBadge: (p) => {
+          if (p.id === g.leaderId) return { cls: "sus", text: "👑队长" };
+          if (!isScreen && visionMap[p.id]) return { cls: "wolf", text: visionMap[p.id] };
+          return null;
+        },
+        onSeatClick: (p) => {
+          if (!(isLeader || me.isHost) || isScreen) return;
+          if (state.selectedIds.has(p.id)) state.selectedIds.delete(p.id);
+          else if (state.selectedIds.size < g.needSize) state.selectedIds.add(p.id);
+          render();
+        },
+      });
+    }
+    const avPeekArt = root.querySelector("#av-peek-art");
+    if (avPeekArt && window.PartySFX) window.PartySFX.bindPeek(avPeekArt);
     const flip = root.querySelector("#av-flip-box");
     if (flip) flip.onclick = () => { state.flipped = !state.flipped; render(); };
     const ready = root.querySelector("#av-ready");
@@ -1206,7 +1425,7 @@
       ${state.error ? `<div class="rw-alert">${esc(state.error)}</div>` : ""}
 
       <div class="poker-table">
-        <div class="pot-pill">🪙 底池 POT：${g.pot}</div>
+        <div class="pot-pill" id="he-pot-pill">🪙 底池 POT：${g.pot}</div>
         <div class="poker-cards-row">${commSlots.join("")}</div>
       </div>
 
@@ -1234,8 +1453,8 @@
 
         ${!isScreen && g.myCards?.length ? `
           <div style="text-align:center;margin:14px 0;">
-            <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">你的手牌（点击牌面可翻开/盖上防偷窥）</div>
-            <div class="poker-cards-row" id="he-my-cards" style="cursor:pointer;">
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">你的手牌（按住掀开偷看，松手自动盖回防偷窥）</div>
+            <div class="poker-cards-row arc-no-callout" id="he-my-cards" style="cursor:pointer;touch-action:none;">
               ${g.myCards.map((c) => pokerCardHtml(c, !state.flipped)).join("")}
             </div>
           </div>
@@ -1243,33 +1462,48 @@
 
         ${isMyTurn ? `
           <div class="cta-2" style="margin-bottom:8px;">
-            <button class="big-cta" style="background:#52525b;color:#fff;" id="he-fold">弃牌 Fold</button>
-            <button class="big-cta" style="background:#16a34a;color:#fff;" id="he-call">${g.toCall === 0 ? "过牌 Check" : `跟注 Call (${g.toCall})`}</button>
+            <button class="arc-btn dark full" id="he-fold">弃牌 Fold</button>
+            <button class="arc-btn green full" id="he-call">${g.toCall === 0 ? "过牌 Check" : `跟注 Call (${g.toCall})`}</button>
           </div>
-          <div class="cta-2">
-            <button class="big-cta btn-gold" id="he-raise">加注 Raise (+${g.bb * 2})</button>
-            <button class="big-cta" style="background:#d93848;color:#fff;" id="he-allin">🔥 全下 All-In</button>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;">
+            <button class="arc-btn gold sm" data-raise="${g.bb}">+${g.bb}</button>
+            <button class="arc-btn gold sm" data-raise="${g.bb * 2}">+${g.bb * 2}</button>
+            <button class="arc-btn gold sm" data-raise="${Math.max(g.bb * 2, Math.floor(g.pot / 2))}">半池</button>
+            <button class="arc-btn red sm" id="he-allin">🔥 ALL-IN</button>
           </div>
         ` : g.phase === "showdown" ? `
           <div class="cta-2">
-            <button class="big-cta btn-gold" id="he-next-hand">🃏 发下一手 ➡</button>
-            <button class="big-cta btn" id="he-sync-ledger">🪙 结算同步到全局筹码</button>
+            <button class="arc-btn gold full" id="he-next-hand">🃏 发下一手 ➡</button>
+            <button class="arc-btn full" id="he-sync-ledger">🪙 结算同步到全局筹码</button>
           </div>
         ` : `<p style="text-align:center;font-size:13px;color:var(--text-muted);">等待 ${esc(curPl?.name || "")} 行动...</p>`}
       </div>
     `;
 
     root.querySelector("#btn-end-game").onclick = () => sendAction({ action: "close" });
+    const potEl = root.querySelector("#he-pot-pill");
     const mc = root.querySelector("#he-my-cards");
-    if (mc) mc.onclick = () => { state.flipped = !state.flipped; render(); };
+    if (mc && window.PartySFX) {
+      window.PartySFX.bindPeek(
+        mc,
+        () => { state.flipped = true; mc.innerHTML = g.myCards.map((c) => pokerCardHtml(c, false)).join(""); },
+        () => { state.flipped = false; mc.innerHTML = g.myCards.map((c) => pokerCardHtml(c, true)).join(""); }
+      );
+    } else if (mc) {
+      mc.onclick = () => { state.flipped = !state.flipped; render(); };
+    }
     const bF = root.querySelector("#he-fold");
-    if (bF) bF.onclick = () => sendAction({ action: "fold" });
+    if (bF) bF.onclick = () => { if (window.PartySFX) window.PartySFX.tap(); sendAction({ action: "fold" }); };
     const bC = root.querySelector("#he-call");
-    if (bC) bC.onclick = () => sendAction({ action: "call" });
-    const bR = root.querySelector("#he-raise");
-    if (bR) bR.onclick = () => sendAction({ action: "raise", amount: g.bb * 2 });
+    if (bC) bC.onclick = (e) => { if (window.PartySFX) window.PartySFX.flyChip(e.currentTarget, potEl); sendAction({ action: "call" }); };
+    root.querySelectorAll("[data-raise]").forEach((btn) => {
+      btn.onclick = (e) => {
+        if (window.PartySFX) window.PartySFX.flyChip(e.currentTarget, potEl);
+        sendAction({ action: "raise", amount: Number(btn.dataset.raise) || g.bb * 2 });
+      };
+    });
     const bA = root.querySelector("#he-allin");
-    if (bA) bA.onclick = () => sendAction({ action: "allin" });
+    if (bA) bA.onclick = (e) => { if (window.PartySFX) window.PartySFX.flyChip(e.currentTarget, potEl); sendAction({ action: "allin" }); };
     const bN = root.querySelector("#he-next-hand");
     if (bN) bN.onclick = () => sendAction({ action: "next_hand" });
     const bS = root.querySelector("#he-sync-ledger");
@@ -1314,10 +1548,10 @@
             return `
               <div class="seat-btn ${isMe ? "sel" : ""}" style="min-height:126px;">
                 <div class="seat-top"><span class="seat-no">${p.seat}号 ${esc(p.name)}</span><span class="tag-pill ${st > 0 ? "tag-evil" : ""}">踩雷 ${st} 次</span></div>
-                <div class="serif" style="font-size:24px;font-weight:900;text-align:center;color:${isMe ? "var(--text-muted)" : "var(--accent)"};margin:8px 0;">
-                  ${isMe ? "🔒 保密" : esc(w || "🔒")}
+                <div class="serif" style="font-size:24px;font-weight:900;text-align:center;color:${isMe || isScreen ? "var(--text-muted)" : "var(--accent)"};margin:8px 0;">
+                  ${isScreen ? "📺 防穿帮隐藏" : isMe ? "🔒 保密" : esc(w || "🔒")}
                 </div>
-                ${!isMe && !isScreen ? `<button class="btn btn-sm" style="background:#d93848;color:#fff;width:100%;" data-catch="${p.id}" type="button">🚨 抓包！TA 说了</button>` : `<div style="font-size:11px;text-align:center;color:var(--text-muted);">${isMe ? "千万别猜中说出自己禁词" : "大屏隐藏词防剧透"}</div>`}
+                ${!isMe && !isScreen ? `<button class="arc-btn red sm full" data-catch="${p.id}" type="button">💥 抓包！TA 说了</button>` : `<div style="font-size:11px;text-align:center;color:var(--text-muted);">${isMe ? "千万别猜中说出自己禁词" : "大屏仅播报踩雷榜防剧透"}</div>`}
               </div>
             `;
           }).join("")}
@@ -1514,6 +1748,17 @@
         refreshGame();
       };
     });
+    const skinBtn = document.getElementById("play-skin-btn");
+    if (skinBtn) {
+      const SKINS = ["newyear", "combat", "slate"];
+      skinBtn.onclick = () => {
+        const cur = document.documentElement.getAttribute("data-skin") || "newyear";
+        const nxt = SKINS[(SKINS.indexOf(cur) + 1) % SKINS.length];
+        document.documentElement.setAttribute("data-skin", nxt);
+        localStorage.setItem(SKIN_KEY, nxt);
+        if (window.PartySFX) window.PartySFX.pop();
+      };
+    }
     document.getElementById("play-qr-btn").onclick = openQr;
     document.getElementById("play-qr-close").onclick = () => { document.getElementById("play-qr-modal").hidden = true; };
     document.getElementById("play-qr-copy").onclick = async () => {

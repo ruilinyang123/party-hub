@@ -1,0 +1,285 @@
+/* =========================================================
+   Party Hub v2.0 — 三合一游戏手感视觉基座
+   A: 波普玩具箱 | B: 360° 圆桌剧场 | C: 实体绿绒牌桌
+   ========================================================= */
+
+:root {
+  --arc-ink: #121212;
+  --arc-pop-bg: #FFF5DC;
+  --arc-pop-dot: rgba(18, 18, 18, 0.11);
+  --arc-pop-card: #FFFFFF;
+  --arc-pop-text: #121212;
+  --arc-gold: #FFD23F;
+  --arc-red: #FF4D5A;
+  --arc-blue: #2E7BFF;
+  --arc-green: #22C55E;
+  --arc-felt: radial-gradient(circle at 50% 38%, #1d6b47 0%, #0f472e 65%, #072618 100%);
+  --arc-table-night: radial-gradient(circle at 50% 40%, #162244 0%, #0b1024 62%, #050712 100%);
+  --arc-table-day: radial-gradient(circle at 50% 42%, #3a2b1d 0%, #1d1510 62%, #0e0a08 100%);
+}
+
+/* 新年赤金皮肤：三套舞台同步换装 */
+html[data-skin="newyear"] {
+  --arc-pop-bg: #9E1922;
+  --arc-pop-dot: rgba(255, 210, 63, 0.18);
+  --arc-pop-text: #FFF8E7;
+  --arc-felt: radial-gradient(circle at 50% 38%, #8f1620 0%, #590c14 65%, #2b0509 100%);
+  --arc-table-night: radial-gradient(circle at 50% 40%, #4b1018 0%, #24070d 62%, #120306 100%);
+  --arc-table-day: radial-gradient(circle at 50% 42%, #7c2419 0%, #3d100c 62%, #1c0605 100%);
+}
+
+/* 红蓝对抗皮肤 */
+html[data-skin="combat"] {
+  --arc-pop-bg: #111827;
+  --arc-pop-dot: rgba(59, 130, 246, 0.22);
+  --arc-pop-text: #F8FAFC;
+  --arc-felt: radial-gradient(circle at 50% 38%, #1e3a5f 0%, #0f172a 68%, #070b14 100%);
+  --arc-table-night: radial-gradient(circle at 50% 40%, #1e293b 0%, #0b1120 62%, #050814 100%);
+  --arc-table-day: radial-gradient(circle at 50% 42%, #3b1d2e 0%, #1b1020 62%, #0b0710 100%);
+}
+
+/* 全局禁用长按图片系统菜单与选中 */
+.arc-no-callout, .arc-peek-card, .arc-peek-word, .arc-cart {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+/* ============ A. 波普机械硬阴影按钮 & 卡带 ============ */
+.arc-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 13px 16px; border-radius: 15px;
+  border: 3px solid var(--arc-ink); background: #fff; color: var(--arc-ink);
+  font-size: 15px; font-weight: 900; cursor: pointer; text-decoration: none;
+  box-shadow: 4px 4px 0 var(--arc-ink);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+.arc-btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--arc-ink); }
+.arc-btn:disabled { opacity: 0.45; pointer-events: none; }
+.arc-btn.gold { background: var(--arc-gold); color: var(--arc-ink); }
+.arc-btn.red { background: var(--arc-red); color: #fff; }
+.arc-btn.blue { background: var(--arc-blue); color: #fff; }
+.arc-btn.green { background: var(--arc-green); color: #fff; }
+.arc-btn.dark { background: #181c28; color: #fff; border-color: rgba(255,255,255,0.28); }
+.arc-btn.sm { padding: 7px 12px; font-size: 12.5px; border-width: 2.5px; box-shadow: 3px 3px 0 var(--arc-ink); border-radius: 11px; }
+.arc-btn.full { width: 100%; }
+
+/* 零表单 4 位数字拨盘入房 */
+.arc-kp-wrap {
+  max-width: 420px; margin: 12px auto; padding: 18px 16px;
+  background: #FFF5DC; color: var(--arc-ink);
+  border: 4px solid var(--arc-ink); border-radius: 24px;
+  box-shadow: 7px 7px 0 var(--arc-ink);
+}
+.arc-kp-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin: 12px 0 14px; }
+.arc-kp-slot {
+  height: 60px; border: 3.5px solid var(--arc-ink); border-radius: 14px;
+  background: #fff; box-shadow: 3px 3px 0 var(--arc-ink);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 32px; font-weight: 900; color: var(--arc-ink);
+  transition: transform 0.1s, background 0.1s;
+}
+.arc-kp-slot.filled { background: var(--arc-gold); transform: scale(1.04) rotate(-1.5deg); }
+.arc-kp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.arc-kp-key {
+  height: 52px; border: 3px solid var(--arc-ink); border-radius: 13px;
+  background: #fff; color: var(--arc-ink); font-size: 22px; font-weight: 900;
+  box-shadow: 3px 3px 0 var(--arc-ink); cursor: pointer;
+  transition: transform 0.06s, box-shadow 0.06s;
+}
+.arc-kp-key:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--arc-ink); background: var(--arc-gold); }
+.arc-kp-key.del { background: var(--arc-red); color: #fff; font-size: 16px; }
+.arc-kp-key.go { background: var(--arc-green); color: #fff; font-size: 16px; }
+
+/* 波普手绘原画卡带（大厅用） */
+body.v2-lobby {
+  background-color: var(--arc-pop-bg) !important;
+  background-image: radial-gradient(var(--arc-pop-dot) 1.5px, transparent 1.5px) !important;
+  background-size: 16px 16px !important;
+}
+body.v2-lobby .app-header {
+  background: rgba(18, 18, 22, 0.92);
+  border-bottom: 3px solid var(--arc-ink);
+}
+.v2-cat-strip {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px;
+}
+.v2-cat-btn {
+  padding: 9px 6px; border-radius: 13px; border: 3px solid var(--arc-ink);
+  background: #fff; color: var(--arc-ink); font-size: 13px; font-weight: 900;
+  box-shadow: 3px 3px 0 var(--arc-ink); cursor: pointer; text-align: center;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.v2-cat-btn.active { background: var(--arc-gold); transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--arc-ink); }
+.v2-cat-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--arc-ink); }
+
+.v2-cart-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 13px;
+}
+@media (max-width: 600px) {
+  .v2-cart-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .v2-cat-btn { font-size: 12px; padding: 8px 4px; }
+}
+.arc-cart {
+  border: 3.5px solid var(--arc-ink); border-radius: 18px; background: #141720;
+  box-shadow: 5px 5px 0 var(--arc-ink); overflow: hidden; cursor: pointer;
+  position: relative; aspect-ratio: 3.6 / 4.2;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+.arc-cart:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--arc-ink); }
+.arc-cart:active { transform: translate(4px, 4px); box-shadow: 1px 1px 0 var(--arc-ink); }
+.arc-cart-bg {
+  position: absolute; inset: 0; background-size: cover; background-position: center;
+  pointer-events: none; transition: transform 0.28s ease;
+}
+.arc-cart:hover .arc-cart-bg { transform: scale(1.04); }
+.arc-cart::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.22) 52%, transparent 100%);
+}
+.arc-cart-badge {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  background: var(--arc-gold); color: var(--arc-ink); border: 2px solid var(--arc-ink);
+  border-radius: 99px; font-size: 10.5px; font-weight: 900; padding: 2px 8px;
+}
+.arc-cart-stage {
+  position: absolute; top: 8px; left: 8px; z-index: 2;
+  background: rgba(18,18,18,0.88); color: #fff; border: 1.5px solid rgba(255,255,255,0.75);
+  border-radius: 8px; font-size: 10px; font-weight: 900; padding: 2px 6px;
+}
+.arc-cart-info {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; color: #fff;
+}
+.arc-cart-name { font-size: 16px; font-weight: 900; line-height: 1.2; text-shadow: 0 2px 6px rgba(0,0,0,0.85); }
+.arc-cart-sub { font-size: 11px; color: rgba(255,255,255,0.84); margin-top: 3px; font-weight: 700; }
+
+/* ============ B. 360° 椭圆圆桌剧场（狼人杀 / 一夜狼 / 阿瓦隆） ============ */
+body.stage-table { background: var(--arc-table-night) !important; color: #f8fafc; }
+body.stage-table.stage-day { background: var(--arc-table-day) !important; }
+body.stage-pop {
+  background-color: var(--arc-pop-bg) !important;
+  background-image: radial-gradient(var(--arc-pop-dot) 1.5px, transparent 1.5px) !important;
+  background-size: 16px 16px !important;
+}
+body.stage-felt {
+  background: var(--arc-felt) !important;
+  box-shadow: inset 0 0 0 7px #3e2413, inset 0 0 42px rgba(0,0,0,0.62);
+}
+
+.rt-arena {
+  position: relative; width: 100%; height: min(56dvh, 430px); min-height: 310px;
+  display: flex; align-items: center; justify-content: center;
+  margin: 4px 0 10px; overflow: visible;
+}
+html[data-role="host"] .rt-arena { height: min(64dvh, 520px); }
+
+.rt-oval {
+  width: min(64vw, 270px); height: min(38dvh, 250px); min-height: 185px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, rgba(243,198,105,0.18), rgba(10,14,26,0.84) 74%);
+  border: 2px solid rgba(243,198,105,0.48);
+  box-shadow: inset 0 0 40px rgba(0,0,0,0.72), 0 0 46px rgba(56,189,248,0.12);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 14px; position: relative; z-index: 2;
+}
+html[data-role="host"] .rt-oval { width: min(50vw, 400px); height: min(46dvh, 330px); }
+
+.rt-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+
+.rt-seat {
+  position: absolute; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  cursor: pointer; z-index: 6; transition: transform 0.14s;
+}
+.rt-seat:active { transform: translate(-50%, -50%) scale(0.92); }
+.rt-ring {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: #182034; border: 2.5px solid rgba(255,255,255,0.3);
+  display: flex; align-items: center; justify-content: center; font-size: 25px;
+  position: relative; box-shadow: 0 7px 18px rgba(0,0,0,0.52); transition: 0.18s;
+}
+html[data-role="host"] .rt-ring { width: 72px; height: 72px; font-size: 32px; }
+.rt-seat.is-me .rt-ring { border-color: var(--arc-gold); box-shadow: 0 0 0 3px rgba(255,210,63,0.3); }
+.rt-seat.sel .rt-ring { border-color: var(--arc-red); background: #450a14; box-shadow: 0 0 0 4px rgba(255,77,90,0.38), 0 0 22px rgba(255,77,90,0.68); }
+.rt-seat.sel-blue .rt-ring { border-color: #3b82f6; background: #10254a; box-shadow: 0 0 0 4px rgba(59,130,246,0.38), 0 0 20px rgba(59,130,246,0.65); }
+.rt-seat.sel-gold .rt-ring { border-color: var(--arc-gold); background: #42300b; box-shadow: 0 0 0 4px rgba(255,210,63,0.42); }
+.rt-seat.dead .rt-ring { filter: grayscale(1); opacity: 0.45; }
+.rt-no {
+  position: absolute; top: -4px; left: -4px; width: 21px; height: 21px; border-radius: 50%;
+  background: var(--arc-gold); color: #111; font-size: 11px; font-weight: 900;
+  display: flex; align-items: center; justify-content: center; border: 2px solid #0e1320;
+}
+.rt-mark {
+  position: absolute; bottom: -5px; right: -8px; padding: 1px 6px; border-radius: 99px;
+  font-size: 10px; font-weight: 900; color: #fff; white-space: nowrap;
+}
+.rt-mark.good { background: #16a34a; }
+.rt-mark.wolf { background: #dc2626; }
+.rt-mark.sus  { background: #d97706; }
+.rt-mark.blue { background: #2563eb; }
+.rt-name {
+  font-size: 11.5px; font-weight: 800; color: #fff;
+  background: rgba(0,0,0,0.62); padding: 2px 8px; border-radius: 99px; white-space: nowrap;
+  max-width: 86px; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 4层防长按菜单 — 左下角按住掀角原画底牌 */
+.rt-dock {
+  display: flex; align-items: flex-end; gap: 11px; margin-top: 4px; position: relative; z-index: 12;
+}
+.arc-peek-card {
+  width: 98px; height: 128px; border-radius: 15px; overflow: hidden; position: relative;
+  border: 2.5px solid var(--arc-gold); background: linear-gradient(145deg, #2b1a2e, #120b18);
+  box-shadow: 0 10px 24px rgba(0,0,0,0.65); flex-shrink: 0; cursor: pointer;
+  touch-action: none; transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.arc-peek-bg {
+  position: absolute; inset: 0; background-size: cover; background-position: center;
+  opacity: 0; transition: opacity 0.15s; pointer-events: none;
+}
+.arc-peek-cover {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 6px; pointer-events: none; transition: opacity 0.15s;
+}
+.arc-peek-label {
+  position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.82); color: var(--arc-gold);
+  font-size: 11px; font-weight: 900; text-align: center; padding: 5px 4px;
+  opacity: 0; transition: opacity 0.15s; pointer-events: none;
+}
+.arc-peek-card.is-peeking { transform: translateY(-28px) scale(1.24) rotate(-2deg); z-index: 40; }
+.arc-peek-card.is-peeking .arc-peek-bg,
+.arc-peek-card.is-peeking .arc-peek-label { opacity: 1; }
+.arc-peek-card.is-peeking .arc-peek-cover { opacity: 0; }
+
+/* 谁是卧底 / 假面艺术家按住掀开秘密词条 */
+.arc-peek-word {
+  border: 4px solid var(--arc-ink); border-radius: 20px; background: var(--arc-ink); color: var(--arc-gold);
+  padding: 16px 14px; text-align: center; box-shadow: 5px 5px 0 rgba(0,0,0,0.28);
+  cursor: pointer; touch-action: none; transition: transform 0.1s, background 0.12s;
+  margin-bottom: 12px;
+}
+.arc-peek-word.is-peeking { background: var(--arc-gold); color: var(--arc-ink); transform: scale(1.02) rotate(-0.8deg); }
+
+/* 德州扑克实体筹码飞入动效 */
+.arc-fly-chip {
+  position: fixed; width: 34px; height: 34px; border-radius: 50%;
+  background: radial-gradient(circle, #ffd166, #d97706); border: 3px dashed #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 13px;
+  pointer-events: none; z-index: 999; transition: all 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.arc-bump { transform: scale(1.13) !important; transition: transform 0.14s ease; }
+
+/* 中央3张底牌槽（极速一夜狼） */
+.onuw-center-row { display: flex; gap: 7px; margin-top: 8px; }
+.onuw-cc {
+  width: 44px; height: 60px; border-radius: 8px;
+  border: 2px solid rgba(255,210,63,0.65); background: rgba(18, 22, 38, 0.9);
+  color: var(--arc-gold); font-size: 11px; font-weight: 900;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  cursor: pointer; transition: 0.12s;
+}
+.onuw-cc.sel { background: var(--arc-gold); color: #111; transform: translateY(-4px); }
+
+/* Pad 大屏自动隐藏所有私密底牌与单人操作区 */
+html[data-role="host"] .rt-dock,
+html[data-role="host"] .arc-peek-word { display: none !important; }

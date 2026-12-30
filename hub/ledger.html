@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>全局筹码与积分记账台 · PARTY HUB</title>
-  <link rel="stylesheet" href="/style.css" />
-  <link rel="stylesheet" href="/room-widget.css" />
+  <link rel="stylesheet" href="/style.css?v=200" />
+  <link rel="stylesheet" href="/room-widget.css?v=200" />
+  <link rel="stylesheet" href="/arcade-ui.css?v=200" />
 </head>
-<body>
+<body class="stage-felt">
   <header class="app-header">
     <div class="header-left">
       <a class="header-logo serif" href="/" style="text-decoration:none;">筹码记账台</a>
@@ -29,7 +30,8 @@
 
   <script src="/vendor/qrcode.min.js"></script>
   <script src="/hub-api/socket.io/socket.io.js"></script>
-  <script src="/room-widget.js"></script>
+  <script src="/sfx.js?v=200"></script>
+  <script src="/room-widget.js?v=200"></script>
   <script>
     (function () {
       const SKINS = [

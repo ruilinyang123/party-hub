@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Demo A — 波普玩具箱 (Jackbox + Balatro 手感)</title>
+  <style>
+    :root {
+      --bg: #FFF6E0;
+      --ink: #121212;
+      --red: #FF4D5A;
+      --blue: #2E7BFF;
+      --yellow: #FFD23F;
+      --green: #22C55E;
+      --purple: #9B5DE5;
+      --white: #FFFFFF;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { height: 100dvh; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Arial Black", sans-serif; background: var(--bg); color: var(--ink); }
+    body {
+      background-image: radial-gradient(rgba(18,18,18,0.12) 1.5px, transparent 1.5px);
+      background-size: 16px 16px;
+      display: flex; flex-direction: column;
+    }
+    /* 顶部极简贴纸 HUD */
+    .hud {
+      padding: 12px 14px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-shrink: 0;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--white); border: 3px solid var(--ink); border-radius: 999px;
+      padding: 5px 12px; font-weight: 900; font-size: 13px; box-shadow: 3px 3px 0 var(--ink);
+    }
+    .pill.y { background: var(--yellow); }
+    .pill.r { background: var(--red); color: #fff; }
+    .pill-btn { cursor: pointer; transition: transform .08s, box-shadow .08s; }
+    .pill-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+
+    /* 主舞台 100% 不滚动 */
+    .stage {
+      flex: 1; padding: 6px 14px 14px; display: flex; flex-direction: column; gap: 12px;
+      overflow: hidden; position: relative;
+    }
+
+    /* 机械硬阴影大按钮 */
+    .neo-btn {
+      border: 3.5px solid var(--ink); border-radius: 16px; font-weight: 900; cursor: pointer;
+      box-shadow: 5px 5px 0 var(--ink); transition: transform .08s ease, box-shadow .08s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      color: var(--ink); background: var(--white);
+    }
+    .neo-btn:active { transform: translate(4px, 4px); box-shadow: 1px 1px 0 var(--ink); }
+    .neo-btn.red { background: var(--red); color: #fff; }
+    .neo-btn.yellow { background: var(--yellow); }
+    .neo-btn.blue { background: var(--blue); color: #fff; }
+    .neo-btn.green { background: var(--green); color: #fff; }
+    .neo-btn.purple { background: var(--purple); color: #fff; }
+    .neo-btn.big { width: 100%; padding: 16px; font-size: 19px; letter-spacing: 1px; }
+
+    /* 场景1：卡带选游（像实体 Switch 盒子） */
+    .shelf-title {
+      font-size: 26px; font-weight: 900; line-height: 1.05; letter-spacing: -0.5px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sticker {
+      display: inline-block; background: var(--red); color: #fff; border: 3px solid var(--ink);
+      padding: 2px 10px; font-size: 12px; font-weight: 900; transform: rotate(-4deg);
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+    .cartridge-deck {
+      flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: center;
+    }
+    .cart {
+      border: 3.5px solid var(--ink); border-radius: 20px; padding: 14px 12px;
+      box-shadow: 5px 5px 0 var(--ink); cursor: pointer; position: relative;
+      display: flex; flex-direction: column; justify-content: space-between; min-height: 145px;
+      transition: transform .1s, box-shadow .1s; overflow: hidden;
+    }
+    .cart:active { transform: translate(4px, 4px) rotate(0deg) !important; box-shadow: 1px 1px 0 var(--ink); }
+    .cart.c1 { background: #FF5964; color: #fff; transform: rotate(-1.2deg); }
+    .cart.c2 { background: #FFD23F; color: #121212; transform: rotate(1.1deg); }
+    .cart.c3 { background: #3B82F6; color: #fff; transform: rotate(0.9deg); }
+    .cart.c4 { background: #A855F7; color: #fff; transform: rotate(-1deg); }
+    .cart-emoji { font-size: 40px; line-height: 1; filter: drop-shadow(3px 3px 0 rgba(0,0,0,.3)); }
+    .cart-name { font-size: 19px; font-weight: 900; margin-top: 8px; }
+    .cart-tag {
+      position: absolute; top: 10px; right: 10px; background: var(--white); color: var(--ink);
+      border: 2.5px solid var(--ink); border-radius: 99px; font-size: 11px; font-weight: 900; padding: 2px 7px;
+    }
+
+    /* 场景2：无表单数字密码盘入房（Jackbox 风格） */
+    .code-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 6px 0; }
+    .slot {
+      height: 68px; background: var(--white); border: 4px solid var(--ink); border-radius: 16px;
+      box-shadow: 4px 4px 0 var(--ink); display: flex; align-items: center; justify-content: center;
+      font-size: 34px; font-weight: 900; transition: transform .12s;
+    }
+    .slot.filled { background: var(--yellow); transform: scale(1.04) rotate(-2deg); }
+    .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; flex: 1; }
+    .key {
+      border: 3px solid var(--ink); border-radius: 14px; background: var(--white);
+      font-size: 24px; font-weight: 900; box-shadow: 4px 4px 0 var(--ink); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; transition: .06s;
+    }
+    .key:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); background: var(--yellow); }
+    .key.act { background: var(--red); color: #fff; font-size: 16px; }
+    .key.go { background: var(--green); color: #fff; font-size: 17px; }
+
+    /* 场景3：谁是卧底实战（零表单：按住看词 + 巨型拍键投票） */
+    .word-card {
+      background: var(--ink); color: var(--yellow); border: 4px solid var(--ink); border-radius: 22px;
+      padding: 18px; text-align: center; box-shadow: 6px 6px 0 rgba(18,18,18,.28);
+      cursor: pointer; position: relative; overflow: hidden; transition: transform .1s;
+    }
+    .word-card.peeking { background: var(--yellow); color: var(--ink); transform: scale(1.02) rotate(-1deg); }
+    .word-card .sub { font-size: 12px; font-weight: 800; opacity: .8; letter-spacing: 1px; }
+    .word-card .big-word { font-size: 34px; font-weight: 900; margin-top: 6px; letter-spacing: 2px; }
+    .vote-grid {
+      flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: center;
+    }
+    .p-tile {
+      border: 3.5px solid var(--ink); border-radius: 18px; background: var(--white);
+      box-shadow: 4px 4px 0 var(--ink); padding: 12px; cursor: pointer;
+      display: flex; align-items: center; gap: 10px; position: relative; transition: .08s;
+    }
+    .p-tile:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+    .p-tile.selected { background: var(--red); color: #fff; transform: translate(-2px,-2px) rotate(-1deg); box-shadow: 6px 6px 0 var(--ink); }
+    .p-ava {
+      width: 44px; height: 44px; border-radius: 12px; border: 3px solid var(--ink);
+      background: var(--yellow); display: flex; align-items: center; justify-content: center; font-size: 24px;
+      flex-shrink: 0;
+    }
+    .p-name { font-size: 16px; font-weight: 900; }
+    .p-seat { font-size: 11px; font-weight: 800; opacity: .75; }
+    .stamp {
+      position: absolute; right: 8px; top: 6px; background: var(--yellow); color: var(--ink);
+      border: 2.5px solid var(--ink); font-size: 11px; font-weight: 900; padding: 1px 6px;
+      transform: rotate(10deg); display: none;
+    }
+    .p-tile.selected .stamp { display: block; }
+
+    /* Pad 大屏模式 */
+    body.pad-mode .stage { max-width: 960px; margin: 0 auto; width: 100%; }
+    .pad-banner {
+      background: var(--ink); color: #fff; border: 4px solid var(--ink); border-radius: 24px;
+      padding: 20px; text-align: center; box-shadow: 7px 7px 0 var(--red);
+    }
+    .pad-banner .timer { font-size: 54px; font-weight: 900; color: var(--yellow); line-height: 1; }
+    .pad-banner .cue { font-size: 20px; font-weight: 900; margin-top: 6px; }
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) scale(.9);
+      background: var(--ink); color: var(--yellow); border: 3px solid var(--yellow);
+      padding: 10px 18px; border-radius: 99px; font-weight: 900; font-size: 14px;
+      opacity: 0; pointer-events: none; transition: .15s; z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="pill y" id="btn-home" style="cursor:pointer;">🕹️ PARTY BOX</div>
+    <div style="display:flex;gap:6px;">
+      <button class="pill pill-btn" id="btn-mode">📱 手机</button>
+      <button class="pill r pill-btn" id="btn-next-scene">切换界面 →</button>
+    </div>
+  </div>
+  <div class="stage" id="stage"></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // WebAudio 街机/实体按键音效
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx;
+    function sfx(type) {
+      try {
+        if (!ctx) ctx = new AC();
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        const t = ctx.currentTime;
+        if (type === "tap") {
+          o.type = "triangle"; o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(120, t + 0.06);
+          g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+          o.start(t); o.stop(t + 0.06);
+        } else if (type === "pop") {
+          o.type = "sine"; o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(760, t + 0.09);
+          g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+          o.start(t); o.stop(t + 0.1);
+        } else if (type === "slam") {
+          o.type = "square"; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(65, t + 0.14);
+          g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+          o.start(t); o.stop(t + 0.15);
+        }
+      } catch {}
+    }
+
+    let scene = 0; // 0:选游 1:拨盘入房 2:卧底实战
+    let padMode = false;
+    let code = "2027".split("");
+    let selectedTarget = null;
+    let voted = false;
+
+    const players = [
+      { id: 1, name: "阿强", ava: "🦊", seat: 1 },
+      { id: 2, name: "小美", ava: "🐰", seat: 2 },
+      { id: 3, name: "老王", ava: "🐻", seat: 3 },
+      { id: 4, name: "大壮", ava: "🐯", seat: 4 },
+      { id: 5, name: "可可", ava: "🐱", seat: 5 },
+      { id: 6, name: "阿哲", ava: "🐸", seat: 6 },
+    ];
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.add("show");
+      clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 1400);
+    }
+
+    function render() {
+      document.body.classList.toggle("pad-mode", padMode);
+      document.getElementById("btn-mode").textContent = padMode ? "📺 Pad大屏" : "📱 手机";
+      const st = document.getElementById("stage");
+
+      if (scene === 0) {
+        st.innerHTML = `
+          <div class="shelf-title">
+            <span>今晚玩哪个？</span>
+            <span class="sticker">零滑屏 · 一拍即开</span>
+          </div>
+          <div class="cartridge-deck">
+            <div class="cart c1" data-go="1"><span class="cart-tag">4-10人</span><div class="cart-emoji">🐺</div><div><div class="cart-name">狼人杀</div><div style="font-size:12px;font-weight:800;opacity:.9;">大屏引导 · 手机技能</div></div></div>
+            <div class="cart c2" data-go="2"><span class="cart-tag">3-10人</span><div class="cart-emoji">🕵️</div><div><div class="cart-name">谁是卧底</div><div style="font-size:12px;font-weight:800;opacity:.85;">按住看词 · 一拍投人</div></div></div>
+            <div class="cart c3" data-go="1"><span class="cart-tag">5-10人</span><div class="cart-emoji">⚔️</div><div><div class="cart-name">阿瓦隆</div><div style="font-size:12px;font-weight:800;opacity:.9;">红蓝组队 · 暗票出征</div></div></div>
+            <div class="cart c4" data-go="1"><span class="cart-tag">2-8人</span><div class="cart-emoji">🃏</div><div><div class="cart-name">德州扑克</div><div style="font-size:12px;font-weight:800;opacity:.9;">实体筹码 · 7选5比牌</div></div></div>
+          </div>
+          <button class="neo-btn yellow big" id="quick-join">🔢 直接输 4 位房号加入</button>
+        `;
+        st.querySelectorAll(".cart").forEach(c => c.onclick = () => { sfx("pop"); scene = Number(c.dataset.go); render(); });
+        st.querySelector("#quick-join").onclick = () => { sfx("tap"); scene = 1; code = []; render(); };
+      }
+      else if (scene === 1) {
+        st.innerHTML = `
+          <div class="shelf-title">
+            <span>输入房间暗号</span>
+            <span class="sticker" style="background:var(--blue);">无表单键盘</span>
+          </div>
+          <div class="code-slots">
+            ${[0,1,2,3].map(i => `<div class="slot ${code[i] ? "filled" : ""}">${code[i] || ""}</div>`).join("")}
+          </div>
+          <div class="keypad">
+            ${[1,2,3,4,5,6,7,8,9].map(n => `<button class="key" data-k="${n}">${n}</button>`).join("")}
+            <button class="key act" data-k="del">⌫ 删除</button>
+            <button class="key" data-k="0">0</button>
+            <button class="key go" data-k="go">进入 →</button>
+          </div>
+        `;
+        st.querySelectorAll(".key").forEach(k => k.onclick = () => {
+          const v = k.dataset.k;
+          if (v === "del") { sfx("tap"); code.pop(); render(); }
+          else if (v === "go") {
+            if (code.length < 4) { sfx("slam"); toast("先按满 4 位房号（例如 2027）"); return; }
+            sfx("pop"); toast("已进入房间 #" + code.join("")); scene = 2; render();
+          } else if (code.length < 4) { sfx("tap"); code.push(v); render(); }
+        });
+      }
+      else if (scene === 2) {
+        if (padMode) {
+          st.innerHTML = `
+            <div class="pad-banner">
+              <div class="timer">00:48</div>
+              <div class="cue">🗳️ 投票阶段 · 请在各自手机上拍下怀疑对象！</div>
+              <div style="margin-top:8px;font-size:13px;opacity:.75;">已锁定投票：${voted ? "5 / 6" : "4 / 6"} 人 · 房号 #${code.join("") || "2027"}</div>
+            </div>
+            <div class="vote-grid">
+              ${players.map(p => `
+                <div class="p-tile ${selectedTarget === p.id ? "selected" : ""}">
+                  <div class="p-ava">${p.ava}</div>
+                  <div><div class="p-name">${p.seat}号 ${p.name}</div><div class="p-seat">${selectedTarget === p.id ? "🔥 已被指认" : "等待揭晓票型"}</div></div>
+                  <div class="stamp">锁定!</div>
+                </div>
+              `).join("")}
+            </div>
+          `;
+        } else {
+          st.innerHTML = `
+            <div class="word-card" id="peek-card">
+              <div class="sub">👇 按住不放偷看你的秘密词语（松手自动盖住）</div>
+              <div class="big-word" id="peek-text">🔒 按住掀开</div>
+            </div>
+            <div style="font-size:14px;font-weight:900;display:flex;justify-content:space-between;">
+              <span>点一个你怀疑的卧底：</span>
+              <span style="color:var(--red);">第 1 轮投票</span>
+            </div>
+            <div class="vote-grid">
+              ${players.map(p => `
+                <div class="p-tile ${selectedTarget === p.id ? "selected" : ""}" data-pid="${p.id}">
+                  <div class="p-ava">${p.ava}</div>
+                  <div><div class="p-name">${p.name}</div><div class="p-seat">${p.seat}号位</div></div>
+                  <div class="stamp">投TA!</div>
+                </div>
+              `).join("")}
+            </div>
+            <button class="neo-btn ${selectedTarget ? "red" : "yellow"} big" id="btn-vote">
+              ${voted ? "✅ 已拍板投票（点此重选）" : (selectedTarget ? "💥 拍板投给 " + players.find(x=>x.id===selectedTarget).name + "！" : "先点选上方 1 名玩家")}
+            </button>
+          `;
+          const pc = st.querySelector("#peek-card"), pt = st.querySelector("#peek-text");
+          const showW = () => { sfx("pop"); pc.classList.add("peeking"); pt.textContent = "🥟 饺子"; };
+          const hideW = () => { pc.classList.remove("peeking"); pt.textContent = "🔒 按住掀开"; };
+          pc.onpointerdown = showW; pc.onpointerup = hideW; pc.onpointerleave = hideW; pc.onpointercancel = hideW;
+          st.querySelectorAll(".p-tile").forEach(el => el.onclick = () => {
+            sfx("tap"); selectedTarget = Number(el.dataset.pid); voted = false; render();
+          });
+          st.querySelector("#btn-vote").onclick = () => {
+            if (!selectedTarget) { sfx("slam"); toast("先点一个头像！"); return; }
+            sfx("slam"); voted = !voted; toast(voted ? "💥 已锁票！" : "已撤回，可重选"); render();
+          };
+        }
+      }
+    }
+
+    document.getElementById("btn-home").onclick = () => { sfx("tap"); scene = 0; render(); };
+    document.getElementById("btn-mode").onclick = () => { sfx("pop"); padMode = !padMode; render(); };
+    document.getElementById("btn-next-scene").onclick = () => { sfx("tap"); scene = (scene + 1) % 3; render(); };
+    render();
+  </script>
+</body>
+</html>

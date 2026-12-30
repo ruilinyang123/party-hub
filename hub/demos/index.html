@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Party Hub UI/UX 手感实验室 — 3 套风格交互 Demo</title>
+  <style>
+    :root { --bg: #0e1015; --card: #171a22; --line: #282d3a; --text: #f3f4f6; --muted: #9ca3af; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100dvh;
+      display: flex; flex-direction: column;
+    }
+    header {
+      padding: 16px 24px; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      background: #12151c;
+    }
+    .brand h1 { font-size: 18px; font-weight: 800; letter-spacing: .5px; }
+    .brand p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .tabs { display: flex; gap: 10px; flex-wrap: wrap; }
+    .tab {
+      border: 1px solid var(--line); background: var(--card); color: var(--text);
+      padding: 9px 15px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 700;
+      transition: .15s;
+    }
+    .tab:hover { border-color: #6b7280; transform: translateY(-1px); }
+    .tab.active { background: #facc15; color: #111; border-color: #facc15; }
+    .vp-toggle { display: flex; gap: 6px; background: #0b0d12; padding: 4px; border-radius: 10px; border: 1px solid var(--line); }
+    .vp-btn {
+      border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .vp-btn.active { background: #262b38; color: #fff; }
+    main {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 18px; gap: 12px;
+    }
+    .meta-bar {
+      width: 100%; max-width: 1120px; display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted);
+    }
+    .meta-bar strong { color: #fff; }
+    .meta-bar a { color: #facc15; text-decoration: none; font-weight: 700; }
+    .stage-wrap {
+      width: 100%; max-width: 1120px; height: calc(100dvh - 155px); min-height: 580px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    iframe {
+      width: 100%; height: 100%; border: 2px solid #2c3242; border-radius: 22px;
+      background: #000; box-shadow: 0 24px 60px rgba(0,0,0,.55); transition: width .25s ease;
+    }
+    iframe.mobile-frame {
+      width: 393px; max-width: 100%; height: 100%; max-height: 820px;
+      border: 10px solid #1f2430; border-radius: 42px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>🎮 Party Hub UI/UX 手感实验室</h1>
+      <p>告别“AI表单味”：3 套对标全网顶级派对/桌游的零表单全屏交互方案，直接点进去试手感</p>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-src="demo-a-pop.html" data-desc="对标 Jackbox + Gartic Phone + Balatro：粗黑描边、硬阴影机械按压、数字拨盘入房、街机大拍键">A. 波普玩具箱</button>
+      <button class="tab" data-src="demo-b-table.html" data-desc="对标 血染钟楼 + 饭局狼人杀 + 太空杀：360°椭圆圆桌、自己在6点钟、昼夜光影剧变、按住掀角看牌、点座连线">B. 圆桌剧场</button>
+      <button class="tab" data-src="demo-c-felt.html" data-desc="对标 Switch 世界游戏大全51 + 实体绿绒牌桌：扇形手牌选游、单手拇指 HUD、筹码物理飞入、Pad 影院播报台">C. 实体绿绒牌桌</button>
+    </div>
+    <div class="vp-toggle">
+      <button class="vp-btn active" data-vp="mobile">📱 手机框预览 (393px)</button>
+      <button class="vp-btn" data-vp="pad">📺 Pad/桌面全宽</button>
+    </div>
+  </header>
+  <main>
+    <div class="meta-bar">
+      <div id="desc"><strong>方案特点：</strong>对标 Jackbox + Gartic Phone + Balatro：粗黑描边、硬阴影机械按压、数字拨盘入房、街机大拍键</div>
+      <a id="open-full" href="demo-a-pop.html" target="_blank">↗ 新标签全屏打开当前 Demo</a>
+    </div>
+    <div class="stage-wrap">
+      <iframe id="frame" class="mobile-frame" src="demo-a-pop.html"></iframe>
+    </div>
+  </main>
+  <script>
+    const frame = document.getElementById("frame");
+    const desc = document.getElementById("desc");
+    const openFull = document.getElementById("open-full");
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        frame.src = btn.dataset.src;
+        openFull.href = btn.dataset.src;
+        desc.innerHTML = "<strong>方案特点：</strong>" + btn.dataset.desc;
+      };
+    });
+    document.querySelectorAll(".vp-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".vp-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        frame.classList.toggle("mobile-frame", btn.dataset.vp === "mobile");
+      };
+    });
+  </script>
+</body>
+</html>

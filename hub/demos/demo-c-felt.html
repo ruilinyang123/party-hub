@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Demo C — 实体绿绒牌桌 (Switch 51 + 掌机 HUD 手感)</title>
+  <style>
+    :root {
+      --felt: radial-gradient(circle at 50% 38%, #1d6b47 0%, #0f472e 65%, #072618 100%);
+      --wood: #3e2413;
+      --ivory: #FAF6EE;
+      --gold: #F4C95D;
+      --red: #D9383A;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { height: 100dvh; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #f8fafc; }
+    body {
+      background: var(--felt);
+      box-shadow: inset 0 0 0 8px var(--wood), inset 0 0 40px rgba(0,0,0,.65);
+      display: flex; flex-direction: column;
+    }
+    .topbar {
+      padding: 14px 16px 6px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .chip-stack {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(0,0,0,.38); border: 1px solid rgba(244,201,93,.45);
+      padding: 6px 13px; border-radius: 999px; font-weight: 900; font-size: 13px; color: var(--gold);
+    }
+    .hud-btn {
+      border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #fff;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+
+    /* 上半部 70% 纯牌桌展示区 */
+    .table-zone {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 8px 16px; position: relative; gap: 14px;
+    }
+    .pot-badge {
+      background: rgba(0,0,0,.42); border: 1.5px solid rgba(244,201,93,.5);
+      padding: 7px 18px; border-radius: 999px; font-size: 15px; font-weight: 900; color: var(--gold);
+      box-shadow: 0 6px 18px rgba(0,0,0,.35); transition: transform .15s;
+    }
+    .pot-badge.bump { transform: scale(1.14); }
+    .board-cards { display: flex; gap: 8px; justify-content: center; flex-wrap: nowrap; }
+    .p-card {
+      width: 58px; height: 84px; border-radius: 10px; background: var(--ivory); color: #111;
+      border: 2px solid #e5dccb; box-shadow: 0 8px 18px rgba(0,0,0,.42);
+      display: flex; flex-direction: column; justify-content: space-between; padding: 6px;
+      font-weight: 900; font-size: 17px; position: relative; transition: transform .25s cubic-bezier(.2,.9,.3,1.2);
+    }
+    .p-card.red { color: var(--red); }
+    .p-card.back {
+      background: repeating-linear-gradient(45deg, #8b1e24, #8b1e24 6px, #6c1419 6px, #6c1419 12px);
+      border: 2.5px solid #f4e6cf;
+    }
+    .p-card .suit-big { position: absolute; right: 7px; bottom: 5px; font-size: 24px; opacity: .9; }
+
+    /* 扇形手牌（可点选切换游戏 / 或查看自己底牌） */
+    .fan-wrap {
+      display: flex; justify-content: center; align-items: flex-end; height: 140px; margin-top: 4px;
+    }
+    .fan-card {
+      width: 98px; height: 136px; border-radius: 14px; background: var(--ivory); color: #111;
+      border: 2px solid #e2d8c5; box-shadow: -4px 10px 24px rgba(0,0,0,.48);
+      margin: 0 -18px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between;
+      cursor: pointer; transition: transform .22s cubic-bezier(.2,.9,.3,1.2), z-index .01s;
+      position: relative;
+    }
+    .fan-card.active {
+      transform: translateY(-24px) scale(1.1) rotate(0deg) !important;
+      z-index: 20 !important;
+      border-color: var(--gold);
+      box-shadow: 0 16px 32px rgba(0,0,0,.62), 0 0 0 3px rgba(244,201,93,.55);
+    }
+    .fan-card .fc-ico { font-size: 34px; text-align: center; }
+    .fan-card .fc-title { font-size: 13px; font-weight: 900; text-align: center; }
+    .fan-card .fc-sub { font-size: 10px; color: #666; text-align: center; font-weight: 700; }
+
+    /* 飞入筹码动效 */
+    .fly-chip {
+      position: fixed; width: 34px; height: 34px; border-radius: 50%;
+      background: radial-gradient(circle, #ffd166, #d97706); border: 3px dashed #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; color: #111;
+      pointer-events: none; z-index: 99; transition: all .45s cubic-bezier(.2,.8,.2,1);
+    }
+
+    /* 底部单手拇指 HUD（像 Switch / 原生手游） */
+    .thumb-hud {
+      padding: 10px 14px 18px; background: linear-gradient(to top, rgba(0,0,0,.62), transparent);
+      display: flex; gap: 10px;
+    }
+    .t-btn {
+      flex: 1; height: 54px; border-radius: 16px; border: 2px solid rgba(255,255,255,.18);
+      font-size: 15px; font-weight: 900; cursor: pointer; color: #fff;
+      box-shadow: 0 6px 0 rgba(0,0,0,.35); transition: transform .08s, box-shadow .08s;
+    }
+    .t-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+    .t-btn.fold { background: #334155; }
+    .t-btn.call { background: #16a34a; }
+    .t-btn.raise { background: #d97706; color: #111; }
+
+    /* Pad 大屏影院播报台 */
+    body.pad-mode .thumb-hud { display: none; }
+    body.pad-mode .p-card { width: 88px; height: 126px; font-size: 26px; padding: 10px; }
+    body.pad-mode .p-card .suit-big { font-size: 38px; }
+    body.pad-mode .pot-badge { font-size: 26px; padding: 12px 28px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="chip-stack">🪙 我的筹码：<span id="my-chips">1000</span></div>
+    <div style="display:flex;gap:6px;">
+      <button class="hud-btn" id="btn-view">🃏 切德州/选游</button>
+      <button class="hud-btn" id="btn-pad">📱 手机</button>
+    </div>
+  </div>
+
+  <div class="table-zone" id="table-zone"></div>
+
+  <div class="thumb-hud" id="thumb-hud">
+    <button class="t-btn fold" id="b-fold">弃牌</button>
+    <button class="t-btn call" id="b-call">跟注 40</button>
+    <button class="t-btn raise" id="b-raise">🪙 加注 +100</button>
+  </div>
+
+  <script>
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx;
+    function clack(f = 600) {
+      try {
+        if (!ctx) ctx = new AC();
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+        o.type = "triangle"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.45, t + 0.05);
+        g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.055);
+      } catch {}
+    }
+
+    let mode = "poker"; // poker | shelf
+    let padMode = false;
+    let pot = 240;
+    let myChips = 1000;
+    let revealed = 3;
+    let activeFan = 1;
+
+    const board = [
+      { r: "A", s: "♠", red: false },
+      { r: "K", s: "♥", red: true },
+      { r: "10", s: "♥", red: true },
+      { r: "Q", s: "♥", red: true },
+      { r: "J", s: "♥", red: true },
+    ];
+    const shelfGames = [
+      { ico: "🐺", title: "狼人杀", sub: "4-10人" },
+      { ico: "🃏", title: "德州扑克", sub: "2-8人" },
+      { ico: "🕵️", title: "谁是卧底", sub: "3-10人" },
+      { ico: "⚔️", title: "阿瓦隆", sub: "5-10人" },
+    ];
+
+    function flyChip(fromEl) {
+      const potEl = document.getElementById("pot-badge");
+      if (!potEl || !fromEl) return;
+      const r1 = fromEl.getBoundingClientRect(), r2 = potEl.getBoundingClientRect();
+      const c = document.createElement("div");
+      c.className = "fly-chip"; c.textContent = "🪙";
+      c.style.left = (r1.left + r1.width / 2 - 17) + "px";
+      c.style.top = (r1.top) + "px";
+      document.body.appendChild(c);
+      requestAnimationFrame(() => {
+        c.style.left = (r2.left + r2.width / 2 - 17) + "px";
+        c.style.top = (r2.top + 4) + "px";
+        c.style.transform = "scale(0.6)";
+        c.style.opacity = "0.2";
+      });
+      setTimeout(() => {
+        c.remove();
+        potEl.classList.add("bump");
+        setTimeout(() => potEl.classList.remove("bump"), 160);
+      }, 450);
+    }
+
+    function render() {
+      document.body.classList.toggle("pad-mode", padMode);
+      document.getElementById("btn-pad").textContent = padMode ? "📺 Pad大屏" : "📱 手机";
+      document.getElementById("my-chips").textContent = myChips;
+      const zone = document.getElementById("table-zone");
+      const hud = document.getElementById("thumb-hud");
+
+      if (mode === "shelf") {
+        hud.style.display = "none";
+        zone.innerHTML = `
+          <div style="text-align:center;">
+            <div style="font-size:12px;letter-spacing:2px;color:var(--gold);font-weight:800;">CLUBHOUSE TABLE</div>
+            <div style="font-size:24px;font-weight:900;margin-top:4px;">抽一张牌开局</div>
+          </div>
+          <div class="fan-wrap">
+            ${shelfGames.map((g, i) => {
+              const rot = (i - 1.5) * 9;
+              return `
+                <div class="fan-card ${activeFan === i ? "active" : ""}" style="transform:rotate(${rot}deg);z-index:${i+1};" data-i="${i}">
+                  <div style="font-size:11px;font-weight:900;color:#888;">0${i+1}</div>
+                  <div class="fc-ico">${g.ico}</div>
+                  <div><div class="fc-title">${g.title}</div><div class="fc-sub">${g.sub}</div></div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+          <button class="t-btn raise" style="flex:none;width:220px;" id="enter-game">✨ 发牌进入「${shelfGames[activeFan].title}」</button>
+        `;
+        zone.querySelectorAll(".fan-card").forEach(c => c.onclick = () => {
+          clack(760); activeFan = Number(c.dataset.i); render();
+        });
+        zone.querySelector("#enter-game").onclick = () => { clack(420); mode = "poker"; render(); };
+      } else {
+        hud.style.display = padMode ? "none" : "flex";
+        zone.innerHTML = `
+          <div class="pot-badge" id="pot-badge">底池 POT · ${pot}</div>
+          <div class="board-cards">
+            ${board.map((c, i) => i < revealed
+              ? `<div class="p-card ${c.red ? "red" : ""}"><span>${c.r}</span><span class="suit-big">${c.s}</span></div>`
+              : `<div class="p-card back"></div>`
+            ).join("")}
+          </div>
+          <div style="font-size:12px;opacity:.82;font-weight:700;">
+            ${padMode ? "📺 Pad 公共牌桌：全员实时同步公共牌与飞入筹码" : "👇 你的私密手牌（点任意操作看筹码飞入底池 + 发下一张公共牌）"}
+          </div>
+          ${padMode ? "" : `
+            <div style="display:flex;gap:12px;margin-top:4px;">
+              <div class="p-card red" style="transform:rotate(-6deg);width:72px;height:102px;font-size:21px;"><span>A</span><span class="suit-big" style="font-size:30px;">♥</span></div>
+              <div class="p-card" style="transform:rotate(6deg);width:72px;height:102px;font-size:21px;"><span>A</span><span class="suit-big" style="font-size:30px;">♣</span></div>
+            </div>
+          `}
+        `;
+      }
+    }
+
+    document.getElementById("b-fold").onclick = () => { clack(260); revealed = 3; pot = 240; render(); };
+    document.getElementById("b-call").onclick = (e) => {
+      clack(640); myChips = Math.max(0, myChips - 40); pot += 40; revealed = Math.min(5, revealed + 1);
+      flyChip(e.target); render();
+    };
+    document.getElementById("b-raise").onclick = (e) => {
+      clack(880); myChips = Math.max(0, myChips - 100); pot += 100; revealed = Math.min(5, revealed + 1);
+      flyChip(e.target); render();
+    };
+    document.getElementById("btn-view").onclick = () => { clack(520); mode = mode === "poker" ? "shelf" : "poker"; render(); };
+    document.getElementById("btn-pad").onclick = () => { clack(520); padMode = !padMode; render(); };
+    render();
+  </script>
+</body>
+</html>

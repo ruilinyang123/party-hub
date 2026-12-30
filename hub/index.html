@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>PARTY HUB · 跨年桌游大厅</title>
-  <link rel="stylesheet" href="./style.css?v=125" />
-  <link rel="stylesheet" href="./room-widget.css?v=125" />
+  <link rel="stylesheet" href="./style.css?v=200" />
+  <link rel="stylesheet" href="./room-widget.css?v=200" />
+  <link rel="stylesheet" href="./arcade-ui.css?v=200" />
 </head>
-<body>
+<body class="v2-lobby">
   <!-- 新年皮肤专属氛围层（切其他皮肤自动隐藏） -->
   <div class="ny-decor" aria-hidden="true">
     <div class="ny-lantern ny-lantern-l"><div class="ny-lantern-body"><span>福</span></div><div class="ny-tassel"></div></div>
@@ -48,16 +49,16 @@
 
   <!-- 主内容区 -->
   <main class="main-shell">
-    <!-- 视图 A：零长滑 4 大分类平铺游戏大厅 -->
+    <!-- 视图 A：v2.0 零滑屏手绘卡带游戏大厅 -->
     <section class="view-pane active" id="pane-games">
-      <div class="cat-grid" id="cat-grid"></div>
+      <div class="v2-cat-strip" id="cat-grid"></div>
 
-      <div class="shelf-head">
-        <h2 class="serif" id="shelf-title">王牌主打</h2>
-        <span class="shelf-tip">轻点卡片 3D 翻牌查看与开玩</span>
+      <div class="shelf-head" style="margin-bottom:10px;">
+        <h2 class="serif" id="shelf-title" style="color:var(--arc-pop-text);text-shadow:0 2px 8px rgba(0,0,0,0.22);">王牌阵营</h2>
+        <button class="arc-btn gold sm" id="btn-v2-keypad" type="button">🔢 输 4 位房号加入</button>
       </div>
 
-      <div class="card-shelf" id="game-grid"></div>
+      <div class="v2-cart-grid" id="game-grid"></div>
     </section>
 
     <!-- 视图 B：大屏主持公屏 / 游客互动投票页 -->
@@ -112,10 +113,41 @@
     </div>
   </div>
 
+  <!-- v2.0 无表单 4 位数字拨盘入房弹层 -->
+  <div class="modal-backdrop" id="v2-kp-modal" hidden>
+    <div class="arc-kp-wrap" role="dialog" aria-modal="true">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:18px;">🔢 输入 4 位房间暗号</strong>
+        <button class="arc-btn sm" id="v2-kp-close" type="button">✕</button>
+      </div>
+      <div class="arc-kp-slots" id="v2-kp-slots"></div>
+      <div class="arc-kp-grid" id="v2-kp-grid"></div>
+      <div id="v2-kp-err" style="color:#dc2626;font-size:12.5px;font-weight:800;margin-top:8px;min-height:16px;text-align:center;"></div>
+    </div>
+  </div>
+
+  <!-- v2.0 游戏详情 & 快速进入弹窗 -->
+  <div class="modal-backdrop" id="v2-game-modal" hidden>
+    <div class="arc-kp-wrap" style="max-width:440px;" role="dialog" aria-modal="true">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong id="v2-gm-title" style="font-size:20px;">游戏名称</strong>
+        <button class="arc-btn sm" id="v2-gm-close" type="button">✕</button>
+      </div>
+      <div id="v2-gm-art" style="height:175px;border-radius:14px;border:3px solid #121212;background-size:cover;background-position:center;margin-bottom:10px;"></div>
+      <div id="v2-gm-meta" style="font-size:12px;font-weight:900;color:#b45309;margin-bottom:6px;"></div>
+      <p id="v2-gm-desc" style="font-size:13.5px;line-height:1.5;color:#27272a;margin-bottom:14px;"></p>
+      <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:9px;">
+        <a class="arc-btn red full" id="v2-gm-play" href="#">🚀 进入开玩</a>
+        <button class="arc-btn gold full" id="v2-gm-qr" type="button">📱 扫码拉人</button>
+      </div>
+    </div>
+  </div>
+
   <script src="./vendor/qrcode.min.js"></script>
   <script src="/hub-api/socket.io/socket.io.js"></script>
-  <script src="./app.js?v=125"></script>
-  <script src="./room-widget.js?v=125"></script>
+  <script src="./sfx.js?v=200"></script>
+  <script src="./app.js?v=200"></script>
+  <script src="./room-widget.js?v=200"></script>
   <script>
     if (window.PartyRoomWidget) {
       window.PartyRoomWidget.init({ mode: "hub" });

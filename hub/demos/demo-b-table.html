@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Demo B — 圆桌剧场 (血染钟楼 + 狼人杀手感)</title>
+  <style>
+    :root {
+      --bg-day: radial-gradient(circle at 50% 42%, #3a2b1d 0%, #1d1510 62%, #0e0a08 100%);
+      --bg-night: radial-gradient(circle at 50% 40%, #162244 0%, #0b1024 60%, #050712 100%);
+      --gold: #F3C669;
+      --crimson: #E63946;
+      --cyan: #38BDF8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { height: 100dvh; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #f8fafc; }
+    body {
+      background: var(--bg-night); transition: background .6s ease;
+      display: flex; flex-direction: column; position: relative;
+    }
+    body.is-day { background: var(--bg-day); }
+
+    /* 顶部浮动状态条（无边框表单） */
+    .top-bar {
+      padding: 12px 14px 4px; display: flex; justify-content: space-between; align-items: center; z-index: 10;
+    }
+    .phase-chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-weight: 800; font-size: 13px;
+      background: rgba(255,255,255,.08); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,.16);
+    }
+    .ctrl-group { display: flex; gap: 6px; }
+    .chip-btn {
+      border: 1px solid rgba(255,255,255,.22); background: rgba(15,23,42,.6); color: #fff;
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .chip-btn:active { transform: scale(.94); }
+
+    /* 中央 360° 椭圆圆桌舞台 */
+    .arena {
+      flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+    }
+    .table-oval {
+      width: min(74vw, 310px); height: min(52vh, 340px);
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 45%, rgba(243,198,105,.16), rgba(10,14,26,.82) 72%);
+      border: 2px solid rgba(243,198,105,.38);
+      box-shadow: inset 0 0 42px rgba(0,0,0,.7), 0 0 50px rgba(56,189,248,.12);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      padding: 20px; position: relative; transition: .5s;
+    }
+    body.is-day .table-oval {
+      box-shadow: inset 0 0 42px rgba(0,0,0,.6), 0 0 55px rgba(243,198,105,.22);
+      border-color: rgba(243,198,105,.62);
+    }
+    .center-icon { font-size: 38px; margin-bottom: 4px; filter: drop-shadow(0 4px 12px rgba(0,0,0,.5)); }
+    .center-title { font-size: 18px; font-weight: 900; color: var(--gold); letter-spacing: 1px; }
+    .center-sub { font-size: 12px; opacity: .78; margin-top: 4px; max-width: 170px; line-height: 1.4; }
+    .timer-ring {
+      margin-top: 10px; font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums;
+      color: #fff; text-shadow: 0 0 14px rgba(243,198,105,.5);
+    }
+
+    /* SVG 瞄准/投票连线层 */
+    svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+
+    /* 环绕座位节点 */
+    .seat {
+      position: absolute; transform: translate(-50%, -50%);
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      cursor: pointer; z-index: 6; transition: transform .15s;
+    }
+    .seat:active { transform: translate(-50%, -50%) scale(.92); }
+    .ring {
+      width: 60px; height: 60px; border-radius: 50%;
+      background: #182034; border: 2.5px solid rgba(255,255,255,.28);
+      display: flex; align-items: center; justify-content: center; font-size: 28px;
+      position: relative; box-shadow: 0 8px 20px rgba(0,0,0,.5); transition: .2s;
+    }
+    .seat.is-me .ring { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(243,198,105,.25), 0 8px 20px rgba(0,0,0,.5); }
+    .seat.targeted .ring {
+      border-color: var(--crimson); background: #3b0d17;
+      box-shadow: 0 0 0 4px rgba(230,57,70,.35), 0 0 24px rgba(230,57,70,.65);
+      animation: pulse 1.2s infinite;
+    }
+    .seat.dead .ring { filter: grayscale(1); opacity: .45; }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+    .seat-num {
+      position: absolute; top: -4px; left: -4px; width: 22px; height: 22px; border-radius: 50%;
+      background: var(--gold); color: #111; font-size: 11px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center; border: 2px solid #0e1320;
+    }
+    .seat-badge {
+      position: absolute; bottom: -5px; right: -6px; padding: 1px 6px; border-radius: 99px;
+      font-size: 10px; font-weight: 900; background: #1e293b; border: 1px solid rgba(255,255,255,.25);
+      display: none;
+    }
+    .seat-badge.show { display: block; }
+    .seat-badge.good { background: #16a34a; }
+    .seat-badge.wolf { background: #dc2626; }
+    .seat-name {
+      font-size: 12px; font-weight: 800; background: rgba(0,0,0,.55);
+      padding: 2px 8px; border-radius: 99px; white-space: nowrap;
+    }
+
+    /* 底部手牌 + 拇指技能坞（非表单！） */
+    .bottom-dock {
+      padding: 8px 14px 16px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+      z-index: 10;
+    }
+    .my-card {
+      width: 118px; height: 84px; border-radius: 16px;
+      background: linear-gradient(145deg, #271b2e, #120d1a);
+      border: 2px solid rgba(243,198,105,.55);
+      box-shadow: 0 10px 24px rgba(0,0,0,.6);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; transition: transform .18s cubic-bezier(.2,.9,.3,1.2), background .2s;
+      flex-shrink: 0;
+    }
+    .my-card.peeking {
+      transform: translateY(-18px) scale(1.12) rotate(-2deg);
+      background: linear-gradient(145deg, #7f1d1d, #2d0a10);
+      border-color: var(--gold);
+    }
+    .action-dock { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+    .skill-btn {
+      width: 100%; height: 54px; border-radius: 16px; border: 0; cursor: pointer;
+      font-size: 16px; font-weight: 900; color: #fff; letter-spacing: .5px;
+      background: linear-gradient(135deg, #e63946, #b91c1c);
+      box-shadow: 0 8px 22px rgba(230,57,70,.42); transition: .1s;
+    }
+    .skill-btn:active { transform: scale(.96); }
+    .skill-btn.day { background: linear-gradient(135deg, #f59e0b, #d97706); color: #111; box-shadow: 0 8px 22px rgba(245,158,11,.35); }
+    .skill-btn:disabled { opacity: .45; filter: grayscale(.6); }
+    .quick-marks { display: flex; gap: 6px; justify-content: flex-end; }
+    .qm {
+      border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.08); color: #e2e8f0;
+      font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 99px; cursor: pointer;
+    }
+    .qm:active { background: var(--gold); color: #111; }
+
+    /* Pad 大屏下隐藏底部私密手牌，圆桌居中放大 */
+    body.pad-mode .bottom-dock { display: none; }
+    body.pad-mode .table-oval { width: min(58vw, 440px); height: min(58vh, 400px); }
+    body.pad-mode .center-title { font-size: 28px; }
+    body.pad-mode .timer-ring { font-size: 46px; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div class="phase-chip" id="phase-chip">🌙 第 1 夜 · 狼人狩猎</div>
+    <div class="ctrl-group">
+      <button class="chip-btn" id="btn-phase">☀️ 切昼夜</button>
+      <button class="chip-btn" id="btn-pad">📱 手机</button>
+    </div>
+  </div>
+
+  <div class="arena" id="arena">
+    <svg class="lines" id="lines"></svg>
+    <div class="table-oval">
+      <div class="center-icon" id="c-icon">🐺</div>
+      <div class="center-title" id="c-title">狼人请睁眼</div>
+      <div class="center-sub" id="c-sub">点击圆桌上的任意头像锁定袭击目标</div>
+      <div class="timer-ring" id="c-timer">00:25</div>
+    </div>
+  </div>
+
+  <div class="bottom-dock">
+    <div class="my-card" id="my-card">
+      <div style="font-size:24px;" id="card-ico">🎴</div>
+      <div style="font-size:11px;font-weight:800;color:var(--gold);margin-top:2px;" id="card-txt">按住掀角看牌</div>
+    </div>
+    <div class="action-dock">
+      <div class="quick-marks">
+        <button class="qm" data-mark="good">✨ 贴好人标</button>
+        <button class="qm" data-mark="wolf">🐺 贴疑狼标</button>
+        <button class="qm" data-mark="">清标</button>
+      </div>
+      <button class="skill-btn" id="btn-act" disabled>先点圆桌选目标</button>
+    </div>
+  </div>
+
+  <script>
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx;
+    function tone(f1, f2, dur = 0.08, type = "sine") {
+      try {
+        if (!ctx) ctx = new AC();
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+        o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur);
+      } catch {}
+    }
+
+    const seats = [
+      { id: 1, name: "我 (房主)", ava: "🦊", isMe: true, dead: false, mark: "" },
+      { id: 2, name: "小美", ava: "🐰", dead: false, mark: "good" },
+      { id: 3, name: "老王", ava: "🐻", dead: false, mark: "" },
+      { id: 4, name: "大壮", ava: "🐯", dead: false, mark: "wolf" },
+      { id: 5, name: "可可", ava: "🐱", dead: true, mark: "" },
+      { id: 6, name: "阿哲", ava: "🐸", dead: false, mark: "" },
+    ];
+    let isDay = false;
+    let padMode = false;
+    let targetId = 3;
+
+    function layoutSeats() {
+      const arena = document.getElementById("arena");
+      arena.querySelectorAll(".seat").forEach(el => el.remove());
+      const W = arena.clientWidth, H = arena.clientHeight;
+      const rx = Math.min(W * 0.40, padMode ? 280 : 162);
+      const ry = Math.min(H * 0.39, padMode ? 210 : 195);
+      const cx = W / 2, cy = H / 2;
+
+      const coords = {};
+      seats.forEach((s, idx) => {
+        // 自己永远在 6 点钟 (90deg = PI/2)，其余顺时针排布
+        const angle = Math.PI / 2 + (idx / seats.length) * Math.PI * 2;
+        const x = cx + Math.cos(angle) * rx;
+        const y = cy + Math.sin(angle) * ry;
+        coords[s.id] = { x, y };
+
+        const div = document.createElement("div");
+        div.className = `seat ${s.isMe ? "is-me" : ""} ${targetId === s.id ? "targeted" : ""} ${s.dead ? "dead" : ""}`;
+        div.style.left = x + "px";
+        div.style.top = y + "px";
+        div.innerHTML = `
+          <div class="ring">
+            <span class="seat-num">${s.id}</span>
+            <span>${s.dead ? "💀" : s.ava}</span>
+            <span class="seat-badge ${s.mark ? "show " + s.mark : ""}">${s.mark === "good" ? "好人" : s.mark === "wolf" ? "疑狼" : ""}</span>
+          </div>
+          <div class="seat-name">${s.name}</div>
+        `;
+        div.onclick = () => {
+          if (s.dead) return;
+          tone(360, 520, 0.07);
+          targetId = s.id;
+          render();
+        };
+        arena.appendChild(div);
+      });
+
+      // 绘制从 6 点钟自己 -> 目标座位的发光连线
+      const svg = document.getElementById("lines");
+      svg.innerHTML = "";
+      if (targetId && coords[1] && coords[targetId] && targetId !== 1) {
+        const a = coords[1], b = coords[targetId];
+        const col = isDay ? "#F3C669" : "#E63946";
+        svg.innerHTML = `
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="${col}" />
+            </marker>
+          </defs>
+          <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"
+            stroke="${col}" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"
+            opacity="0.88" marker-end="url(#arr)" />
+        `;
+      }
+    }
+
+    function render() {
+      document.body.classList.toggle("is-day", isDay);
+      document.body.classList.toggle("pad-mode", padMode);
+      document.getElementById("btn-pad").textContent = padMode ? "📺 Pad大屏" : "📱 手机";
+      document.getElementById("phase-chip").textContent = isDay ? "☀️ 第 1 天 · 放逐公投" : "🌙 第 1 夜 · 狼人狩猎";
+      document.getElementById("c-icon").textContent = isDay ? "⚖️" : "🐺";
+      document.getElementById("c-title").textContent = isDay ? "白天放逐投票" : "狼人请睁眼";
+      document.getElementById("c-sub").textContent = isDay
+        ? (padMode ? "全员已发言完毕，请在手机点击圆桌头像投票" : "点击圆桌头像拉出投票射线，再按底部确认")
+        : (padMode ? "天黑请闭眼 · 等待狼人确认今夜袭击目标" : "点选圆桌任意存活玩家，拉出红色袭击准星");
+      const btn = document.getElementById("btn-act");
+      btn.className = "skill-btn " + (isDay ? "day" : "");
+      const t = seats.find(s => s.id === targetId);
+      btn.disabled = !t || t.isMe;
+      btn.textContent = (!t || t.isMe) ? "先点圆桌选一名其他玩家" : (isDay ? `🗳️ 确认投给 ${t.id}号 ${t.name}` : `🩸 确认刀杀 ${t.id}号 ${t.name}`);
+      layoutSeats();
+    }
+
+    // 按住掀角偷看底牌
+    const card = document.getElementById("my-card");
+    const peekOn = () => { tone(240, 480, 0.09); card.classList.add("peeking"); document.getElementById("card-ico").textContent = "🐺"; document.getElementById("card-txt").textContent = "狼人 · 队友4号"; };
+    const peekOff = () => { card.classList.remove("peeking"); document.getElementById("card-ico").textContent = "🎴"; document.getElementById("card-txt").textContent = "按住掀角看牌"; };
+    card.onpointerdown = peekOn; card.onpointerup = peekOff; card.onpointerleave = peekOff; card.onpointercancel = peekOff;
+
+    document.querySelectorAll(".qm").forEach(b => b.onclick = () => {
+      const t = seats.find(s => s.id === targetId);
+      if (!t || t.isMe) return;
+      tone(520, 640, 0.06);
+      t.mark = b.dataset.mark;
+      render();
+    });
+    document.getElementById("btn-act").onclick = () => {
+      tone(160, 70, 0.16, "sawtooth");
+      isDay = !isDay;
+      render();
+    };
+    document.getElementById("btn-phase").onclick = () => { tone(300, 450, 0.08); isDay = !isDay; render(); };
+    document.getElementById("btn-pad").onclick = () => { tone(420, 560, 0.08); padMode = !padMode; render(); };
+    window.addEventListener("resize", layoutSeats);
+    render();
+  </script>
+</body>
+</html>
