@@ -290,10 +290,24 @@ def test_holdem_evaluator_and_special_plays():
 # ==================== 6. 谁是卧底 / 害你在心口难开 / 只言片语 / 假面艺术家 ====================
 def test_other_4_native_multiplayer():
     code, ps = make_room(5, "四合一联机房")
-    # 谁是卧底含白板
+    # 谁是卧底含白板 + 连续两局绝不重复同一卧底/同一词对/同一首发发言人
     _, g = req("POST", f"/hub-api/api/rooms/{code}/game/start", {"gameType": "undercover", "options": {"includeBlank": True}}, ps[0]["token"])
     words = [req("GET", f"/hub-api/api/rooms/{code}/game", token=p["token"])[1]["game"]["myWord"] for p in ps]
     assert "（你是白板）" in words, "5人局勾选白板应发到白板"
+    # 引擎级连续 5 局验证：相邻两局绝不重复同一卧底 & 绝不重复同一首发发言人
+    uc_room = {
+        "code": "9005", "hostPlayerId": "p1",
+        "players": {f"p{i}": {"id": f"p{i}", "name": f"玩家{i}", "avatar": "🦊", "seat": i, "joinedAt": i, "isVirtual": False} for i in range(1, 6)},
+    }
+    prev_spy, prev_start = None, None
+    for _ in range(5):
+        g_uc = pge.start_game(uc_room, "undercover", {})
+        cur_spy = sorted(pid for pid, r in g_uc["roles"].items() if r == "spy")
+        cur_start = g_uc["startPlayerId"]
+        if prev_spy is not None:
+            assert cur_spy != prev_spy, f"连续两局卧底重复: {cur_spy}"
+            assert cur_start != prev_start, f"连续两局首发发言人重复: {cur_start}"
+        prev_spy, prev_start = cur_spy, cur_start
 
     # 害你在心口难开防作弊
     req("POST", f"/hub-api/api/rooms/{code}/game/start", {"gameType": "taboo"}, ps[0]["token"])

@@ -409,7 +409,21 @@ function startGame(room, gameType, options = {}) {
 
   if (gameType === "undercover") {
     if (n < 3) throw new Error("谁是卧底至少需要 3 名真人玩家加入房间");
-    const pair = UNDERCOVER_PAIRS[Math.floor(Math.random() * UNDERCOVER_PAIRS.length)];
+    const prev = room.lastUndercover || {};
+
+    // 每局开局自动打乱座位顺序（确保发言顺序每局新鲜）
+    if (options.shuffleSeats !== false && n >= 2) {
+      const seatNums = shuffle(players.map((_, i) => i + 1));
+      players.forEach((p, i) => {
+        if (room.players[p.id]) room.players[p.id].seat = seatNums[i];
+        p.seat = seatNums[i];
+      });
+      players.sort((a, b) => (a.seat || 99) - (b.seat || 99));
+    }
+
+    // 避免连续两局抽到同一组词
+    const pairPool = UNDERCOVER_PAIRS.filter((pr) => `${pr[0]}|${pr[1]}` !== prev.pairKey);
+    const pair = (pairPool.length ? pairPool : UNDERCOVER_PAIRS)[Math.floor(Math.random() * (pairPool.length || UNDERCOVER_PAIRS.length))];
     const [civWord, spyWord] = Math.random() < 0.5 ? pair : [pair[1], pair[0]];
     const spyCount = Math.min(Math.max(1, Number(options.spyCount) || (n >= 7 ? 2 : 1)), Math.floor((n - 1) / 2));
     const blankCount = options.includeBlank && n >= 5 ? 1 : 0;
@@ -419,7 +433,15 @@ function startGame(room, gameType, options = {}) {
       ...Array(blankCount).fill("blank"),
       ...Array(n - spyCount - blankCount).fill("civ"),
     ];
-    const shuffledRoles = shuffle(rolesPool);
+    // 强制避免连续两局卧底完全是同一个人
+    const prevSpyKey = Array.isArray(prev.spyIds) ? [...prev.spyIds].sort().join(",") : "";
+    let shuffledRoles = shuffle(rolesPool);
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const curSpies = players.filter((_, i) => shuffledRoles[i] === "spy").map((p) => p.id).sort().join(",");
+      if (!prevSpyKey || curSpies !== prevSpyKey) break;
+      shuffledRoles = shuffle(rolesPool);
+    }
+
     const roles = {};
     const words = {};
     players.forEach((p, i) => {
@@ -427,7 +449,15 @@ function startGame(room, gameType, options = {}) {
       words[p.id] = shuffledRoles[i] === "civ" ? civWord : shuffledRoles[i] === "spy" ? spyWord : "（你是白板）";
     });
 
-    const startIdx = Math.floor(Math.random() * n);
+    // 首发发言人避免连续两局是同一个人
+    const startCands = players.filter((p) => p.id !== prev.startPlayerId);
+    const startPl = (startCands.length ? startCands : players)[Math.floor(Math.random() * (startCands.length || players.length))];
+    room.lastUndercover = {
+      spyIds: players.filter((p) => roles[p.id] === "spy").map((p) => p.id),
+      startPlayerId: startPl.id,
+      pairKey: `${pair[0]}|${pair[1]}`,
+    };
+
     room.activeGame = {
       id: crypto.randomBytes(4).toString("hex"),
       type: "undercover",
@@ -440,7 +470,7 @@ function startGame(room, gameType, options = {}) {
       words,
       aliveIds: players.map((p) => p.id),
       readyIds: [],
-      startPlayerId: players[startIdx].id,
+      startPlayerId: startPl.id,
       votes: {},
       lastEliminated: null,
       winner: null,
@@ -753,6 +783,9 @@ function handleGameAction(room, actor, payload = {}) {
       resolveUndercoverVote(room, g);
     } else if (action === "next_round" && g.phase === "reveal") {
       g.round += 1;
+      const aliveCands = g.aliveIds.filter((id) => id !== g.startPlayerId);
+      const pool = aliveCands.length ? aliveCands : g.aliveIds;
+      if (pool.length) g.startPlayerId = pool[Math.floor(Math.random() * pool.length)];
       g.phase = "speak";
       g.votes = {};
       g.lastEliminated = null;

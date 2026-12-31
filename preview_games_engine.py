@@ -295,19 +295,45 @@ def start_game(room, game_type, options=None):
     if game_type == "undercover":
         if n < 3:
             raise ValueError("谁是卧底至少需要 3 名真人玩家")
-        p1, p2 = random.choice(UNDERCOVER_PAIRS)
+        prev = room.get("lastUndercover") or {}
+
+        # 每局开局自动打乱座位顺序，确保发言顺序每局都不同
+        if options.get("shuffleSeats", True) and n >= 2:
+            seat_nums = list(range(1, n + 1))
+            random.shuffle(seat_nums)
+            for i, p in enumerate(players):
+                room["players"][p["id"]]["seat"] = seat_nums[i]
+                p["seat"] = seat_nums[i]
+            players.sort(key=lambda p: p.get("seat") or 99)
+
+        pair_pool = [pr for pr in UNDERCOVER_PAIRS if f"{pr[0]}|{pr[1]}" != prev.get("pairKey")]
+        p1, p2 = random.choice(pair_pool or UNDERCOVER_PAIRS)
         civ_w, spy_w = (p1, p2) if random.random() < 0.5 else (p2, p1)
         spy_n = 2 if n >= 7 else 1
         blk_n = 1 if (options.get("includeBlank") and n >= 5) else 0
         pool = ["spy"] * spy_n + ["blank"] * blk_n + ["civ"] * (n - spy_n - blk_n)
-        random.shuffle(pool)
+
+        prev_spies = sorted(prev.get("spyIds") or [])
+        for _ in range(16):
+            random.shuffle(pool)
+            cur_spies = sorted(players[i]["id"] for i in range(n) if pool[i] == "spy")
+            if not prev_spies or cur_spies != prev_spies:
+                break
+
         roles = {p["id"]: pool[i] for i, p in enumerate(players)}
         words = {p["id"]: (civ_w if roles[p["id"]] == "civ" else (spy_w if roles[p["id"]] == "spy" else "（你是白板）")) for p in players}
+        start_cands = [p for p in players if p["id"] != prev.get("startPlayerId")]
+        start_pl = random.choice(start_cands or players)
+        room["lastUndercover"] = {
+            "spyIds": [p["id"] for p in players if roles[p["id"]] == "spy"],
+            "startPlayerId": start_pl["id"],
+            "pairKey": f"{p1}|{p2}",
+        }
         room["activeGame"] = {
             "id": secrets.token_hex(4), "type": "undercover", "version": 1, "round": 1, "phase": "deal",
             "civWord": civ_w, "spyWord": spy_w, "roles": roles, "words": words,
             "aliveIds": [p["id"] for p in players], "readyIds": [],
-            "startPlayerId": random.choice(players)["id"], "votes": {}, "lastEliminated": None, "winner": None,
+            "startPlayerId": start_pl["id"], "votes": {}, "lastEliminated": None, "winner": None,
         }
         return room["activeGame"]
 
@@ -513,6 +539,10 @@ def handle_action(room, actor, payload):
             _uc_resolve(room, g)
         elif act == "next_round" and g["phase"] == "reveal":
             g["round"] += 1
+            cands = [pid for pid in g["aliveIds"] if pid != g.get("startPlayerId")]
+            pool = cands or g["aliveIds"]
+            if pool:
+                g["startPlayerId"] = random.choice(pool)
             g["phase"], g["votes"], g["lastEliminated"] = "speak", {}, None
 
     elif gt == "avalon":
