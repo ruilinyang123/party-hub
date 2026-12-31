@@ -599,8 +599,9 @@
     connectSocket(data.room.code);
     state.authModalOpen = false;
     updateUrlRoomParam(data.room.code);
-    if (state.entryMode === "hub" && data.room.activeGameType) {
-      window.location.href = `/play/?game=${encodeURIComponent(data.room.activeGameType)}&room=${encodeURIComponent(data.room.code)}`;
+    if (state.entryMode === "hub" && (data.room.activeGameType || data.room.selectedGame)) {
+      const gt = data.room.activeGameType || data.room.selectedGame;
+      window.location.href = `/play/?game=${encodeURIComponent(gt)}&room=${encodeURIComponent(data.room.code)}`;
       return;
     }
     renderAll();

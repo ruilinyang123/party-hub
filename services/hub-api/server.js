@@ -243,6 +243,7 @@ function serializeRoom(room) {
     hostOnlyRecord: Boolean(room.hostOnlyRecord),
     hostPlayerId: room.hostPlayerId,
     activeGameType: room.activeGame ? room.activeGame.type : null,
+    selectedGame: room.selectedGame || null,
     createdAt: room.createdAt,
     players,
     transactions: room.transactions.slice(-150).reverse(),
@@ -278,16 +279,36 @@ function isNameTaken(room, name, excludePlayerId = null) {
   );
 }
 
+function isAvatarTaken(room, avatar, excludePlayerId = null) {
+  const target = String(avatar || "").trim();
+  if (!target) return false;
+  return Object.values(room.players).some(
+    (p) => p.id !== excludePlayerId && String(p.avatar || "").trim() === target
+  );
+}
+
+function compactSeats(room) {
+  if (room.activeGame) return;
+  const real = Object.values(room.players)
+    .filter((p) => !p.isVirtual)
+    .sort((a, b) => (a.seat || 999) - (b.seat || 999) || a.joinedAt - b.joinedAt);
+  real.forEach((p, idx) => { p.seat = idx + 1; });
+}
+
 function pickUniqueProfile(room) {
-  const used = new Set(Object.values(room.players).map((p) => String(p.name || "").trim().toLowerCase()));
+  const usedNames = new Set(Object.values(room.players).map((p) => String(p.name || "").trim().toLowerCase()));
+  const usedAvatars = new Set(Object.values(room.players).map((p) => String(p.avatar || "").trim()));
+  const freeAvatar = DEFAULT_AVATARS.find((a) => !usedAvatars.has(a)) || DEFAULT_AVATARS[Object.keys(room.players).length % DEFAULT_AVATARS.length];
   for (let i = 0; i < DEFAULT_NICKNAMES.length; i++) {
     const prof = pickDefaultProfile(i);
-    if (!used.has(prof.name.toLowerCase())) return prof;
+    if (!usedNames.has(prof.name.toLowerCase())) {
+      return { ...prof, avatar: usedAvatars.has(prof.avatar) ? freeAvatar : prof.avatar };
+    }
   }
   const base = pickDefaultProfile(Object.keys(room.players).length);
   let suffix = 2;
-  while (used.has(`${base.name}${suffix}`.toLowerCase())) suffix += 1;
-  return { ...base, name: `${base.name}${suffix}` };
+  while (usedNames.has(`${base.name}${suffix}`.toLowerCase())) suffix += 1;
+  return { ...base, name: `${base.name}${suffix}`, avatar: freeAvatar };
 }
 
 // ---------- Express & Socket.IO ----------
@@ -472,7 +493,11 @@ app.patch("/api/rooms/:code/profile", (req, res) => {
     player.name = clean;
   }
   if (avatar !== undefined && String(avatar).trim()) {
-    player.avatar = String(avatar).trim().slice(0, 4);
+    const cleanAva = String(avatar).trim().slice(0, 4);
+    if (isAvatarTaken(room, cleanAva, player.id)) {
+      return res.status(400).json({ error: `头像 ${cleanAva} 已被其他玩家选用，请换一个` });
+    }
+    player.avatar = cleanAva;
   }
 
   saveStore();
@@ -537,8 +562,9 @@ app.patch("/api/rooms/:code/settings", (req, res) => {
     return res.status(403).json({ error: "只有房主可以修改房间设置" });
   }
 
-  const { hostOnlyRecord, roomName, initialChips } = req.body || {};
+  const { hostOnlyRecord, roomName, initialChips, selectedGame } = req.body || {};
   if (hostOnlyRecord !== undefined) room.hostOnlyRecord = Boolean(hostOnlyRecord);
+  if (selectedGame !== undefined) room.selectedGame = String(selectedGame || "").trim().slice(0, 24) || null;
   if (roomName !== undefined && String(roomName).trim()) {
     room.name = String(roomName).trim().slice(0, 24);
   }
@@ -833,6 +859,7 @@ app.delete("/api/rooms/:code/players/:playerId", (req, res) => {
     return res.status(403).json({ error: "只有房主可以移除其他玩家" });
   }
   delete room.players[pid];
+  compactSeats(room);
   saveStore();
   broadcastRoom(room);
   io.to(`room:${room.code}`).emit("gamePing", { code: room.code, version: Date.now() });

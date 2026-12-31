@@ -221,6 +221,10 @@
           const code = kpCode.join("");
           if (btn.dataset.busy === "1") return;
           btn.dataset.busy = "1";
+          const loadOv = document.createElement("div");
+          loadOv.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(10,12,18,0.86);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#FFD23F;font-weight:900;font-size:20px;gap:12px;";
+          loadOv.innerHTML = `<div style="font-size:44px;">🚀</div><div>正在进入房间 #${esc(code)}...</div><div style="font-size:12px;color:#cbd5e1;">正在同步座位与当前游戏</div>`;
+          document.body.appendChild(loadOv);
           try {
             const isHost = document.documentElement.getAttribute("data-role") === "host";
             const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
@@ -245,9 +249,10 @@
             }));
             if (window.PartySFX) window.PartySFX.pop();
             document.getElementById("v2-kp-modal").hidden = true;
-            const targetGame = data.room.activeGameType || "werewolf";
+            const targetGame = data.room.activeGameType || data.room.selectedGame || "undercover";
             window.location.href = `/play/?game=${encodeURIComponent(targetGame)}&room=${encodeURIComponent(data.room.code)}`;
           } catch (e) {
+            loadOv.remove();
             if (window.PartySFX) window.PartySFX.slam();
             if (err) err.textContent = e.message;
           } finally {

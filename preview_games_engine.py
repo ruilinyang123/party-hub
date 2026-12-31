@@ -329,11 +329,19 @@ def start_game(room, game_type, options=None):
             "startPlayerId": start_pl["id"],
             "pairKey": f"{p1}|{p2}",
         }
+        if room.get("activeGame") and room["activeGame"].get("type") == "undercover" and room["activeGame"].get("phase") == "ended" and not options.get("force"):
+            can_at = room["activeGame"].get("canRestartAt") or 0
+            now_ms = int(time.time() * 1000)
+            if now_ms < can_at:
+                raise ValueError(f"结算展示中，请等待 {(can_at - now_ms + 999) // 1000} 秒后再开下一局")
+        now_ms = int(time.time() * 1000)
         room["activeGame"] = {
             "id": secrets.token_hex(4), "type": "undercover", "version": 1, "round": 1, "phase": "deal",
+            "phaseEndsAt": now_ms + 30000,
             "civWord": civ_w, "spyWord": spy_w, "roles": roles, "words": words,
             "aliveIds": [p["id"] for p in players], "readyIds": [],
-            "startPlayerId": start_pl["id"], "votes": {}, "lastEliminated": None, "winner": None,
+            "startPlayerId": start_pl["id"], "votes": {}, "lastEliminated": None,
+            "pendingSpyId": None, "winner": None, "winReason": "", "endedAt": None, "canRestartAt": None,
         }
         return room["activeGame"]
 
@@ -522,28 +530,67 @@ def handle_action(room, actor, payload):
                 g["phase"] = "day_speak"
 
     elif gt == "undercover":
+        _uc_tick(room, g)
         if act == "ready" and g["phase"] == "deal":
             if actor["id"] not in g["readyIds"]:
                 g["readyIds"].append(actor["id"])
             if len(g["readyIds"]) >= len(g["aliveIds"]):
-                g["phase"] = "speak"
+                g["phase"], g["phaseEndsAt"] = "speak", None
         elif act == "force_speak" and g["phase"] == "deal":
-            g["phase"] = "speak"
+            g["phase"], g["phaseEndsAt"] = "speak", None
         elif act == "to_vote" and g["phase"] == "speak":
-            g["phase"], g["votes"] = "vote", {}
+            g["phase"], g["votes"], g["phaseEndsAt"] = "vote", {}, int(time.time() * 1000) + 20000
         elif act == "vote" and g["phase"] == "vote":
-            g["votes"][actor["id"]] = payload.get("targetId")
+            tid = payload.get("targetId")
+            if tid != "skip" and (tid not in g["aliveIds"] or tid == actor["id"]):
+                raise ValueError("请选择有效的其他存活玩家")
+            g["votes"][actor["id"]] = tid
             if len(g["votes"]) >= len(g["aliveIds"]):
                 _uc_resolve(room, g)
         elif act == "force_reveal" and g["phase"] == "vote":
             _uc_resolve(room, g)
+        elif act == "blank_guess" and g["phase"] == "speak":
+            if actor["id"] not in g["aliveIds"] or g["roles"].get(actor["id"]) != "blank":
+                raise ValueError("只有存活的白板可以在发言阶段自爆猜词")
+            guess = str(payload.get("guess") or "").strip().lower()
+            if not guess:
+                raise ValueError("请输入你猜测的平民词")
+            if guess == str(g["civWord"]).strip().lower():
+                now_ms = int(time.time() * 1000)
+                g["phase"], g["winner"], g["phaseEndsAt"] = "ended", "blank", None
+                g["winReason"] = f'💥 白板 {actor["name"]} 自爆精准猜中平民词「{g["civWord"]}」，逆天翻盘获胜！'
+                g["endedAt"], g["canRestartAt"] = now_ms, now_ms + 10000
+            else:
+                g["aliveIds"] = [pid for pid in g["aliveIds"] if pid != actor["id"]]
+                g["lastEliminated"] = {"id": actor["id"], "name": actor["name"], "role": "blank", "reason": f'自爆猜「{payload.get("guess")}」失败出局'}
+                _uc_finalize(g)
+        elif act == "spy_guess" and g["phase"] == "spy_guess":
+            if actor["id"] != g.get("pendingSpyId") and actor["id"] != room["hostPlayerId"]:
+                raise ValueError("只有被投出的卧底可以进行临终自爆")
+            if payload.get("giveUp"):
+                g["pendingSpyId"] = None
+                _uc_finalize(g)
+            else:
+                guess = str(payload.get("guess") or "").strip().lower()
+                if not guess:
+                    raise ValueError("请输入你猜测的平民词")
+                g["pendingSpyId"] = None
+                if guess == str(g["civWord"]).strip().lower():
+                    now_ms = int(time.time() * 1000)
+                    g["phase"], g["winner"], g["phaseEndsAt"] = "ended", "spy", None
+                    g["winReason"] = f'💥 卧底 {actor["name"]} 临终自爆猜中平民词「{g["civWord"]}」，绝地翻盘获胜！'
+                    g["endedAt"], g["canRestartAt"] = now_ms, now_ms + 10000
+                else:
+                    if g.get("lastEliminated"):
+                        g["lastEliminated"]["reason"] = f'临终自爆猜「{payload.get("guess")}」失败'
+                    _uc_finalize(g)
         elif act == "next_round" and g["phase"] == "reveal":
             g["round"] += 1
             cands = [pid for pid in g["aliveIds"] if pid != g.get("startPlayerId")]
             pool = cands or g["aliveIds"]
             if pool:
                 g["startPlayerId"] = random.choice(pool)
-            g["phase"], g["votes"], g["lastEliminated"] = "speak", {}, None
+            g["phase"], g["phaseEndsAt"], g["votes"], g["lastEliminated"] = "speak", None, {}, None
 
     elif gt == "avalon":
         leader = g["playerOrder"][g["leaderIdx"]]
@@ -794,24 +841,63 @@ def _onuw_resolve(g):
     g["phase"] = "ended"
 
 
-def _uc_resolve(room, g):
-    counts = {}
-    for tid in g["votes"].values():
-        counts[tid] = counts.get(tid, 0) + 1
-    ranked = sorted(counts.items(), key=lambda kv: -kv[1])
-    elim = ranked[0][0] if ranked else None
-    if elim:
-        g["aliveIds"] = [pid for pid in g["aliveIds"] if pid != elim]
-        g["lastEliminated"] = {"id": elim, "name": room["players"][elim]["name"], "role": g["roles"][elim], "votes": counts}
+def _uc_finalize(g):
     spies = sum(1 for pid in g["aliveIds"] if g["roles"][pid] == "spy")
     blanks = sum(1 for pid in g["aliveIds"] if g["roles"][pid] == "blank")
     civs = sum(1 for pid in g["aliveIds"] if g["roles"][pid] == "civ")
+    g["phaseEndsAt"] = None
+    now_ms = int(time.time() * 1000)
     if spies == 0 and blanks == 0:
         g["phase"], g["winner"] = "ended", "civ"
+        g["winReason"] = "所有卧底与白板已被清除，平民阵营获胜！"
+        g["endedAt"], g["canRestartAt"] = now_ms, now_ms + 10000
     elif len(g["aliveIds"]) <= 2 or civs <= spies:
         g["phase"], g["winner"] = "ended", ("spy" if spies > 0 else "blank")
+        g["winReason"] = "卧底成功潜伏至最后，卧底阵营获胜！" if spies > 0 else "白板笑到最后，白板逆袭获胜！"
+        g["endedAt"], g["canRestartAt"] = now_ms, now_ms + 10000
     else:
         g["phase"] = "reveal"
+
+
+def _uc_tick(room, g):
+    ends = g.get("phaseEndsAt")
+    if not ends or int(time.time() * 1000) < ends:
+        return False
+    if g["phase"] == "deal":
+        g["phase"], g["phaseEndsAt"] = "speak", None
+        g["version"] += 1
+        return True
+    if g["phase"] == "vote":
+        _uc_resolve(room, g)
+        g["version"] += 1
+        return True
+    if g["phase"] == "spy_guess":
+        g["pendingSpyId"] = None
+        _uc_finalize(g)
+        g["version"] += 1
+        return True
+    return False
+
+
+def _uc_resolve(room, g):
+    counts = {}
+    for tid in g["votes"].values():
+        if tid and tid != "skip":
+            counts[tid] = counts.get(tid, 0) + 1
+    ranked = sorted(counts.items(), key=lambda kv: -kv[1])
+    is_tie = len(ranked) >= 2 and ranked[0][1] == ranked[1][1]
+    elim = ranked[0][0] if (ranked and not is_tie) else None
+    if elim:
+        g["aliveIds"] = [pid for pid in g["aliveIds"] if pid != elim]
+        g["lastEliminated"] = {"id": elim, "name": room["players"][elim]["name"], "role": g["roles"][elim], "votes": counts}
+        if g["roles"][elim] == "spy":
+            g["pendingSpyId"] = elim
+            g["phase"] = "spy_guess"
+            g["phaseEndsAt"] = int(time.time() * 1000) + 15000
+            return
+    else:
+        g["lastEliminated"] = {"id": None, "name": "平票平安轮" if is_tie else "全员弃票", "role": None, "votes": counts}
+    _uc_finalize(g)
 
 
 def _jo_dedupe(g):
@@ -863,14 +949,20 @@ def serialize_game(room, viewer_id, is_screen=False):
         }
 
     if gt == "undercover":
+        _uc_tick(room, g)
         ended = g["phase"] == "ended"
         return {
             "id": g["id"], "type": gt, "version": g["version"], "round": g["round"], "phase": g["phase"],
+            "phaseEndsAt": g.get("phaseEndsAt"),
+            "serverNow": int(time.time() * 1000),
             "players": players, "aliveIds": g["aliveIds"], "readyIds": g["readyIds"],
             "startPlayerId": g["startPlayerId"], "votedIds": list(g["votes"].keys()),
             "myVote": g["votes"].get(viewer) if viewer else None,
             "myWord": g["words"].get(viewer) if viewer else None,
-            "lastEliminated": g["lastEliminated"], "winner": g["winner"],
+            "myRole": (g["roles"].get(viewer) if ended else ("blank" if g["roles"].get(viewer) == "blank" else None)) if viewer else None,
+            "lastEliminated": g["lastEliminated"], "pendingSpyId": g.get("pendingSpyId"),
+            "winner": g["winner"], "winReason": g.get("winReason", ""),
+            "canRestartAt": g.get("canRestartAt"),
             "revealAll": {"civWord": g["civWord"], "spyWord": g["spyWord"], "roles": g["roles"], "words": g["words"]} if ended else None,
         }
 

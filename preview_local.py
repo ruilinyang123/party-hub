@@ -191,6 +191,7 @@ def _serialize_room(room):
         "hostOnlyRecord": bool(room["hostOnlyRecord"]),
         "hostPlayerId": room["hostPlayerId"],
         "activeGameType": room["activeGame"]["type"] if room.get("activeGame") else None,
+        "selectedGame": room.get("selectedGame"),
         "createdAt": room["createdAt"],
         "players": players,
         "transactions": list(reversed(room["transactions"][-150:])),
@@ -236,17 +237,38 @@ def _is_name_taken(room, name, exclude_id=None):
     return False
 
 
+def _is_avatar_taken(room, avatar, exclude_id=None):
+    target = str(avatar or "").strip()
+    if not target:
+        return False
+    for p in room["players"].values():
+        if p["id"] != exclude_id and str(p.get("avatar") or "").strip() == target:
+            return True
+    return False
+
+
+def _compact_seats(room):
+    if room.get("activeGame"):
+        return
+    real = [p for p in room["players"].values() if not p.get("isVirtual")]
+    real.sort(key=lambda p: (p.get("seat") or 999, p.get("joinedAt", 0)))
+    for idx, p in enumerate(real, start=1):
+        p["seat"] = idx
+
+
 def _pick_unique_profile(room):
-    used = {str(p.get("name") or "").strip().lower() for p in room["players"].values()}
+    used_names = {str(p.get("name") or "").strip().lower() for p in room["players"].values()}
+    used_avas = {str(p.get("avatar") or "").strip() for p in room["players"].values()}
+    free_ava = next((a for a in DEFAULT_AVATARS if a not in used_avas), DEFAULT_AVATARS[len(room["players"]) % len(DEFAULT_AVATARS)])
     for i in range(len(DEFAULT_NICKNAMES)):
         prof = _pick_profile(i)
-        if prof["name"].lower() not in used:
-            return prof
+        if prof["name"].lower() not in used_names:
+            return {**prof, "avatar": free_ava if prof["avatar"] in used_avas else prof["avatar"]}
     base = _pick_profile(len(room["players"]))
     suffix = 2
-    while f'{base["name"]}{suffix}'.lower() in used:
+    while f'{base["name"]}{suffix}'.lower() in used_names:
         suffix += 1
-    return {**base, "name": f'{base["name"]}{suffix}'}
+    return {**base, "name": f'{base["name"]}{suffix}', "avatar": free_ava}
 
 
 def _bot_step(room):
@@ -754,6 +776,7 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
             if actor["id"] != room["hostPlayerId"] and actor["id"] != pid:
                 return self._send_json(403, {"error": "只有房主可以移除其他玩家"})
             del room["players"][pid]
+            _compact_seats(room)
             _save_store()
             return self._send_json(200, {"room": _serialize_room(room)})
         self._send_json(404, {"error": "Not Found"})
@@ -780,7 +803,10 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                         return self._send_json(400, {"error": f"昵称「{clean_name}」已被占用，请换一个"})
                     actor["name"] = clean_name
                 if body.get("avatar"):
-                    actor["avatar"] = str(body["avatar"]).strip()[:4]
+                    clean_ava = str(body["avatar"]).strip()[:4]
+                    if _is_avatar_taken(room, clean_ava, actor["id"]):
+                        return self._send_json(400, {"error": f"头像 {clean_ava} 已被其他玩家选用，请换一个"})
+                    actor["avatar"] = clean_ava
                 return self._send_json(200, {"room": _serialize_room(room), "me": {**actor, "isHost": actor["id"] == room["hostPlayerId"]}})
 
             if action == "settings":
@@ -788,6 +814,8 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                     return self._send_json(403, {"error": "只有房主可以修改设置"})
                 if "hostOnlyRecord" in body:
                     room["hostOnlyRecord"] = bool(body["hostOnlyRecord"])
+                if "selectedGame" in body:
+                    room["selectedGame"] = str(body["selectedGame"] or "").strip()[:24] or None
                 return self._send_json(200, {"room": _serialize_room(room)})
 
             if action == "seat":

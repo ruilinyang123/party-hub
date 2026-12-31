@@ -53,6 +53,8 @@
     villager: "【平民·好人】虽然没有夜间技能，但你的发言和白天公投至关重要！听发言揪出隐藏的狼人。",
   };
 
+  const AVATAR_POOL = ["🦊", "🐼", "🐯", "🐸", "🦁", "🐰", "🐙", "🦄", "🐲", "🐧", "🐨", "🐻", "🦉", "🐱", "🐶", "🦖"];
+
   const state = {
     targetGame: new URLSearchParams(window.location.search).get("game") || "undercover",
     role: localStorage.getItem(ROLE_KEY) || "guest",
@@ -64,10 +66,14 @@
     marks: {},
     activeMark: "evil",
     selectedIds: new Set(),
+    ucIncludeBlank: false,
+    wwWithGuard: false,
+    wwWithHunter: false,
     witchPoisonMode: false,
     drawing: false,
     currentStroke: [],
     lastGameVer: -1,
+    lastSnapHash: "",
     isLocalPreview: false,
     error: "",
   };
@@ -103,7 +109,19 @@
     state.lastSnapHash = snapHash;
     state.room = data.room;
     state.game = data.game;
-    if (state.game && state.game.type) state.targetGame = state.game.type;
+    if (state.game && state.game.type) {
+      state.targetGame = state.game.type;
+    } else if (state.room && state.room.selectedGame) {
+      const me = myPlayer();
+      if (me && !me.isHost) state.targetGame = state.room.selectedGame;
+    }
+    const meNow = myPlayer();
+    if (meNow && meNow.isHost && !state.game && state.room && state.room.selectedGame !== state.targetGame) {
+      api(`/api/rooms/${state.session.code}/settings`, {
+        method: "PATCH",
+        body: JSON.stringify({ selectedGame: state.targetGame }),
+      }).catch(() => {});
+    }
     render();
   }
 
@@ -279,7 +297,7 @@
     applyStageTheme();
     const pill = document.getElementById("play-room-pill");
     const me = myPlayer();
-    pill.textContent = state.room && me ? `房号 ${state.room.code} · ${me.seat || "?"}号 ${me.name}` : "未入房";
+    pill.textContent = state.room && me ? `${me.avatar} 我是 ${me.seat || "?"}号 ${me.name} · #${state.room.code}` : "未入房";
 
     document.querySelectorAll("#play-role-switch .role-btn").forEach((b) => b.classList.toggle("active", b.dataset.role === state.role));
 
@@ -431,7 +449,7 @@
             <div style="font-size:17px;font-weight:900;">${me.seat} 号 · ${esc(me.name)} ${me.isHost ? "👑房主" : ""}</div>
           </div>
         </div>
-        <button class="arc-btn gold sm" id="btn-edit-me" type="button">✏️ 改昵称</button>
+        <button class="arc-btn gold sm" id="btn-edit-me" type="button">✏️ 改名 / 换头像</button>
       </div>
 
       <div class="rw-panel">
@@ -451,15 +469,18 @@
           `).join("")}
         </div>
         ${state.targetGame === "undercover" ? `
-          <label class="rw-switch" style="margin:10px 0;"><input type="checkbox" id="opt-blank" /><span>加入 1 名白板（5 人及以上生效）</span></label>
+          <div style="display:flex;gap:8px;margin:10px 0;">
+            <button class="arc-btn sm ${state.ucIncludeBlank ? "gold" : "dark"}" id="btn-opt-blank" type="button" style="flex:1;">
+              ${state.ucIncludeBlank ? "✅ 已开启：含 1 名白板（5人+生效）" : "🃏 点此开启白板（当前不含白板）"}
+            </button>
+          </div>
         ` : state.targetGame === "werewolf" ? `
-          <div class="rw-row" style="margin:10px 0;gap:14px;">
-            <label class="rw-switch"><input type="checkbox" id="opt-guard" /><span>加入守卫</span></label>
-            <label class="rw-switch"><input type="checkbox" id="opt-hunter" /><span>加入猎人</span></label>
-            <span style="font-size:12px;color:var(--text-muted);">规则：屠边 · 首夜女巫可自救 · 同守同救奶穿</span>
+          <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap;">
+            <button class="arc-btn sm ${state.wwWithGuard ? "gold" : "dark"}" id="btn-opt-guard" type="button">${state.wwWithGuard ? "✅ 含守卫" : "⬜ 加守卫"}</button>
+            <button class="arc-btn sm ${state.wwWithHunter ? "gold" : "dark"}" id="btn-opt-hunter" type="button">${state.wwWithHunter ? "✅ 含猎人" : "⬜ 加猎人"}</button>
           </div>
         ` : ""}
-        <button class="big-cta btn-gold" id="btn-start-game" ${realPlayers.length < meta.min ? "disabled" : ""}>
+        <button class="arc-btn gold full" id="btn-start-game" style="font-size:17px;padding:15px;" ${realPlayers.length < meta.min ? "disabled" : ""}>
           🚀 开始 ${esc(meta.name)}
         </button>
       </div>
@@ -477,23 +498,45 @@
     if (btnEditMe) {
       btnEditMe.onclick = () => {
         document.getElementById("play-rename-modal")?.remove();
+        const takenAvatars = new Set(state.room.players.filter((p) => p.id !== me.id).map((p) => p.avatar));
+        let pickedAva = me.avatar;
         const m = document.createElement("div");
         m.id = "play-rename-modal";
         m.className = "modal-backdrop";
         m.innerHTML = `
-          <div class="arc-kp-wrap" style="max-width:360px;">
+          <div class="arc-kp-wrap" style="max-width:390px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-              <strong style="font-size:16px;">✏️ 修改我的昵称</strong>
+              <strong style="font-size:16px;">✏️ 修改昵称 & 选专属头像</strong>
               <button class="arc-btn sm" id="rn-x" type="button">✕</button>
             </div>
-            <input class="rw-input" id="rn-inp" maxlength="16" value="${esc(me.name)}" placeholder="输入独特昵称（不可重名）" style="background:#fff;color:#121212;border:3px solid #121212;margin-bottom:8px;" />
+            <input class="rw-input" id="rn-inp" maxlength="16" value="${esc(me.name)}" placeholder="输入独特昵称（不可重名）" style="background:#fff;color:#121212;border:3px solid #121212;margin-bottom:10px;" />
+            <div style="font-size:11.5px;font-weight:800;color:#52525b;margin-bottom:6px;">选一只小动物（灰显=已被他人选用）：</div>
+            <div id="rn-avas" style="display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-bottom:10px;">
+              ${AVATAR_POOL.map((a) => {
+                const used = takenAvatars.has(a);
+                const sel = a === pickedAva;
+                return `<button type="button" data-ava="${a}" ${used ? "disabled" : ""} style="height:38px;border-radius:10px;border:2.5px solid ${sel ? "#121212" : "rgba(0,0,0,0.18)"};background:${sel ? "#FFD23F" : used ? "#e2e8f0" : "#fff"};opacity:${used ? "0.32" : "1"};filter:${used ? "grayscale(1)" : "none"};font-size:20px;cursor:${used ? "not-allowed" : "pointer"};">${a}</button>`;
+              }).join("")}
+            </div>
             <div id="rn-err" style="color:#dc2626;font-size:12px;font-weight:800;min-height:16px;margin-bottom:8px;"></div>
-            <button class="arc-btn gold full" id="rn-ok" type="button">✅ 保存昵称</button>
+            <button class="arc-btn gold full" id="rn-ok" type="button">✅ 保存昵称与头像</button>
           </div>
         `;
         document.body.appendChild(m);
         m.querySelector("#rn-x").onclick = () => m.remove();
         m.onclick = (e) => { if (e.target === m) m.remove(); };
+        m.querySelectorAll("[data-ava]").forEach((ab) => {
+          ab.onclick = () => {
+            if (ab.disabled) return;
+            pickedAva = ab.dataset.ava;
+            if (window.PartySFX) window.PartySFX.tap();
+            m.querySelectorAll("[data-ava]").forEach((x) => {
+              const isS = x.dataset.ava === pickedAva;
+              x.style.background = isS ? "#FFD23F" : x.disabled ? "#e2e8f0" : "#fff";
+              x.style.borderColor = isS ? "#121212" : "rgba(0,0,0,0.18)";
+            });
+          };
+        });
         m.querySelector("#rn-ok").onclick = async () => {
           const val = m.querySelector("#rn-inp").value.trim().slice(0, 16);
           const errEl = m.querySelector("#rn-err");
@@ -501,7 +544,7 @@
           try {
             await api(`/api/rooms/${state.session.code}/profile`, {
               method: "PATCH",
-              body: JSON.stringify({ name: val }),
+              body: JSON.stringify({ name: val, avatar: pickedAva }),
             });
             if (window.PartySFX) window.PartySFX.pop();
             m.remove();
@@ -513,6 +556,12 @@
         };
       };
     }
+    const bOptB = root.querySelector("#btn-opt-blank");
+    if (bOptB) bOptB.onclick = () => { if (window.PartySFX) window.PartySFX.tap(); state.ucIncludeBlank = !state.ucIncludeBlank; render(); };
+    const bOptG = root.querySelector("#btn-opt-guard");
+    if (bOptG) bOptG.onclick = () => { if (window.PartySFX) window.PartySFX.tap(); state.wwWithGuard = !state.wwWithGuard; render(); };
+    const bOptH = root.querySelector("#btn-opt-hunter");
+    if (bOptH) bOptH.onclick = () => { if (window.PartySFX) window.PartySFX.tap(); state.wwWithHunter = !state.wwWithHunter; render(); };
     const btnAdd1 = root.querySelector("#btn-add-1-bot");
     if (btnAdd1) {
       btnAdd1.onclick = async () => {
@@ -553,10 +602,11 @@
       };
     });
     root.querySelector("#btn-start-game").onclick = () => {
-      const blank = root.querySelector("#opt-blank")?.checked || false;
-      const withGuard = root.querySelector("#opt-guard")?.checked || false;
-      const withHunter = root.querySelector("#opt-hunter")?.checked || false;
-      startSelectedGame({ includeBlank: blank, withGuard, withHunter });
+      startSelectedGame({
+        includeBlank: state.ucIncludeBlank,
+        withGuard: state.wwWithGuard,
+        withHunter: state.wwWithHunter,
+      });
     };
     const btnRun = root.querySelector("#btn-enter-running");
     if (btnRun) btnRun.onclick = () => { state.targetGame = state.game.type; render(); };
@@ -1036,26 +1086,30 @@
     const aliveSet = new Set(g.aliveIds);
     const amAlive = aliveSet.has(me.id);
 
+    const remSec = g.phaseEndsAt ? Math.max(0, Math.ceil((g.phaseEndsAt - Date.now()) / 1000)) : null;
+    const lockSec = g.canRestartAt ? Math.max(0, Math.ceil((g.canRestartAt - Date.now()) / 1000)) : 0;
+
     const headerHtml = `
-      <div class="stage-hero ${g.phase === "vote" || g.phase === "reveal" ? "is-wolf" : "is-day"}">
+      <div class="stage-hero ${g.phase === "vote" || g.phase === "spy_guess" || g.phase === "reveal" ? "is-wolf" : "is-day"}">
         <img class="stage-hero-art" src="/assets/cards/undercover.jpg" alt="" />
         <div class="stage-hero-main">
-          <div class="play-kicker">WHO IS UNDERCOVER · 第 ${g.round} 轮</div>
+          <div class="play-kicker">WHO IS UNDERCOVER · 第 ${g.round} 轮 ${remSec !== null ? `· ⏳ <span id="uc-cd-num">${remSec}</span>s` : ""}</div>
           <div class="play-title serif">${
-            g.phase === "deal" ? "全员翻牌查看词语" :
-            g.phase === "speak" ? `轮流描述（${startPl ? startPl.seat + "号 " + startPl.name : ""} 顺时针先说）` :
-            g.phase === "vote" ? "全员大按钮投票揪卧底" :
+            g.phase === "deal" ? "看词阶段（30 秒后自动进入发言）" :
+            g.phase === "speak" ? `自由发言（${startPl ? startPl.seat + "号 " + startPl.name : ""} 顺时针先说）` :
+            g.phase === "vote" ? "全员投票揪卧底（20 秒超时自动弃票）" :
+            g.phase === "spy_guess" ? "🚨 卧底被投出！15 秒临终自爆猜词翻盘" :
             g.phase === "reveal" ? `${g.lastEliminated?.name || ""} 出局！继续下一轮` :
-            `本局结束 · ${g.winner === "civ" ? "平民阵营胜利" : "卧底/白板逆袭胜利"}！`
+            `🏆 ${g.winner === "civ" ? "平民阵营胜利" : g.winner === "blank" ? "白板逆袭胜利" : "卧底阵营胜利"}！`
           }</div>
           <div class="play-desc">${
-            g.phase === "deal" ? `已记住词语：${g.readyIds.length} / ${g.aliveIds.length} 人` :
-            g.phase === "vote" ? `已投票：${g.votedIds.length} / ${g.aliveIds.length} 人` :
-            "听发言时可在手机随手标记怀疑对象"
+            g.phase === "deal" ? `已记住：${g.readyIds.length}/${g.aliveIds.length} 人（不用全点，倒计时结束自动推进）` :
+            g.phase === "vote" ? `已投票：${g.votedIds.length}/${g.aliveIds.length} 人` :
+            g.phase === "ended" ? esc(g.winReason || "本局圆满结束，10 秒结算展示期后可开下一局") :
+            `${!isScreen ? `你是 ${me.avatar} ${me.seat}号 ${me.name} · ` : ""}线下自由发言，听发言可随手贴怀疑标记`
           }</div>
         </div>
         <div class="rw-row" style="flex-direction:column;align-items:flex-end;">
-          ${!isScreen && g.myWord ? `<button class="btn btn-sm btn-gold" id="uc-peek" type="button">👁️ 按住偷看词</button>` : ""}
           <button class="btn btn-sm" id="btn-end-game" type="button">结束返回</button>
         </div>
       </div>
@@ -1120,42 +1174,81 @@
               `;
             }).join("")}
           </div>
-          ${g.phase === "speak"
-            ? `<button class="big-cta btn-gold" id="uc-to-vote">全员描述完 · 进入投票 ➡</button>`
-            : isScreen
-              ? `<button class="big-cta btn-gold" id="uc-force-rev">提前结算亮票（已投 ${g.votedIds.length}/${g.aliveIds.length}）</button>`
-              : `<button class="big-cta btn-red" id="uc-cast-vote" ${!amAlive || !state.selectedIds.size ? "disabled" : ""}>${g.myVote ? "✅ 已提交投票（可改投）" : "🗳️ 确认投票淘汰选中玩家"}</button>`
+          ${g.phase === "speak" ? `
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${!isScreen && amAlive && g.myRole === "blank" ? `<button class="arc-btn red full" id="uc-blank-boom" type="button">💣 白板自爆 · 猜平民词直接翻盘</button>` : ""}
+              <button class="arc-btn gold full" id="uc-to-vote" type="button">发言结束 · 进入 20 秒投票 ➡</button>
+            </div>
+          ` : isScreen
+            ? `<button class="arc-btn gold full" id="uc-force-rev" type="button">提前结算亮票（已投 ${g.votedIds.length}/${g.aliveIds.length}）</button>`
+            : `<div class="cta-2">
+                <button class="arc-btn red full" id="uc-cast-vote" type="button" ${!amAlive || !state.selectedIds.size ? "disabled" : ""}>${g.myVote ? "✅ 已投（可改）" : "🗳️ 确认投票"}</button>
+                <button class="arc-btn dark full" id="uc-vote-skip" type="button" ${!amAlive ? "disabled" : ""}>弃票</button>
+              </div>`
           }
+        </div>
+      `;
+    } else if (g.phase === "spy_guess") {
+      const isMeSpy = !isScreen && me.id === g.pendingSpyId;
+      const spPl = g.players.find((p) => p.id === g.pendingSpyId);
+      bodyHtml = `
+        <div class="rw-panel" style="text-align:center;border-color:#FF4D5A;">
+          <div style="font-size:36px;margin-bottom:6px;">💣</div>
+          <h3 style="justify-content:center;font-size:21px;color:#ff7b89;">${spPl ? `${spPl.avatar} ${spPl.seat}号 ${esc(spPl.name)}` : "卧底"} 被投出！</h3>
+          ${isMeSpy ? `
+            <p style="font-size:13px;color:var(--text-muted);margin:8px 0 12px;">你是卧底！你有 <b>15 秒</b> 临终自爆机会，精准猜出「平民词」即可绝地翻盘获胜！</p>
+            <input class="rw-input" id="uc-spy-guess-inp" maxlength="16" placeholder="输入你猜的平民词..." style="margin-bottom:10px;text-align:center;font-size:18px;font-weight:900;" />
+            <div class="cta-2">
+              <button class="arc-btn red full" id="uc-spy-boom" type="button">💥 自爆猜词翻盘</button>
+              <button class="arc-btn dark full" id="uc-spy-giveup" type="button">🏳️ 认输不猜</button>
+            </div>
+          ` : `
+            <p style="font-size:14px;color:var(--text-muted);padding:14px 0;">卧底正在进行 15 秒临终自爆猜词，屏住呼吸看他能不能翻盘！</p>
+            ${me.isHost ? `<button class="arc-btn dark sm" id="uc-spy-giveup" type="button">跳过等待直接结算</button>` : ""}
+          `}
         </div>
       `;
     } else if (g.phase === "reveal") {
       const el = g.lastEliminated;
       bodyHtml = `
         <div class="rw-panel" style="text-align:center;">
-          <h3 style="justify-content:center;font-size:22px;color:#ff7b89;">${esc(el?.name || "")} 被放逐出局（OUT）</h3>
-          <p style="color:var(--text-muted);margin-bottom:16px;">游戏尚未结束，请继续下一轮描述！</p>
-          <button class="big-cta btn-gold" id="uc-next-round">进入第 ${g.round + 1} 轮 ➡</button>
+          <h3 style="justify-content:center;font-size:22px;color:#ff7b89;">${esc(el?.name || "")}${el?.id ? " 被放逐出局（OUT）" : ""}</h3>
+          ${el?.reason ? `<p style="color:#fbbf24;font-size:13px;margin:6px 0;">${esc(el.reason)}</p>` : ""}
+          <p style="color:var(--text-muted);margin-bottom:16px;">游戏尚未结束，点击继续下一轮描述！</p>
+          <button class="arc-btn gold full" id="uc-next-round" type="button">进入第 ${g.round + 1} 轮 ➡</button>
         </div>
       `;
     } else {
       const r = g.revealAll;
-      const winIds = g.players.filter((p) => (g.winner === "civ" ? r.roles[p.id] === "civ" : r.roles[p.id] !== "civ")).map((p) => p.id);
+      const winIds = g.players.filter((p) => (g.winner === "civ" ? r.roles[p.id] === "civ" : g.winner === "blank" ? r.roles[p.id] === "blank" : r.roles[p.id] === "spy")).map((p) => p.id);
       bodyHtml = `
-        <div class="rw-panel" style="text-align:center;">
-          <div style="font-size:13px;color:var(--accent);margin-bottom:6px;">本局词对揭晓</div>
-          <div class="serif" style="font-size:26px;font-weight:900;margin-bottom:14px;">平民「${esc(r.civWord)}」 vs 卧底「${esc(r.spyWord)}」</div>
+        <div class="rw-panel" style="text-align:center;border:2px solid var(--arc-gold);">
+          <div style="font-size:38px;margin-bottom:4px;">🏆</div>
+          <div style="font-size:14px;color:var(--arc-gold);font-weight:900;margin-bottom:6px;">${esc(g.winReason || "本局终局结算")}</div>
+          <div class="serif" style="font-size:24px;font-weight:900;margin-bottom:14px;">平民「${esc(r.civWord)}」 vs 卧底「${esc(r.spyWord)}」</div>
           <div class="seat-grid">${g.players.map((p) => `<div class="seat-btn"><div class="seat-top"><span class="seat-no">${p.seat}号</span><span class="tag-pill ${r.roles[p.id] === "civ" ? "tag-good" : "tag-evil"}">${r.roles[p.id] === "civ" ? "平民" : r.roles[p.id] === "spy" ? "卧底" : "白板"}</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></div>`).join("")}</div>
-          <div class="cta-2" style="margin-top:12px;">
-            <button class="btn btn-gold" id="uc-reward" type="button">🪙 获胜方 +10 筹码</button>
-            <button class="btn" id="uc-again" type="button">再来一局 ↻</button>
+          ${me.isHost ? `
+            <div style="margin:10px 0;">
+              <button class="arc-btn sm ${state.ucIncludeBlank ? "gold" : "dark"} full" id="uc-end-blank" type="button">
+                ${state.ucIncludeBlank ? "✅ 下局设置：含 1 名白板" : "🃏 下局设置：不含白板（房主点此切换）"}
+              </button>
+            </div>
+          ` : ""}
+          <div class="cta-2" style="margin-top:10px;">
+            <button class="arc-btn gold full" id="uc-reward" type="button">🪙 获胜方 +10 筹码</button>
+            <button class="arc-btn ${lockSec > 0 ? "dark" : "red"} full" id="uc-again" type="button" ${lockSec > 0 ? "disabled" : ""}>
+              ${lockSec > 0 ? `⏳ 结算展示中 (${lockSec}s)` : "🔄 再来一局"}
+            </button>
           </div>
         </div>
       `;
       setTimeout(() => {
         const b1 = root.querySelector("#uc-reward");
-        if (b1) b1.onclick = () => rewardWinners(winIds, 10, `谁是卧底（${g.winner === "civ" ? "平民胜" : "卧底胜"}）`);
+        if (b1) b1.onclick = () => rewardWinners(winIds, 10, `谁是卧底（${g.winner === "civ" ? "平民胜" : g.winner === "blank" ? "白板胜" : "卧底胜"}）`);
+        const bBlank = root.querySelector("#uc-end-blank");
+        if (bBlank) bBlank.onclick = () => { if (window.PartySFX) window.PartySFX.tap(); state.ucIncludeBlank = !state.ucIncludeBlank; render(); };
         const b2 = root.querySelector("#uc-again");
-        if (b2) b2.onclick = () => startSelectedGame({});
+        if (b2) b2.onclick = () => startSelectedGame({ includeBlank: state.ucIncludeBlank });
       }, 0);
     }
 
@@ -1184,6 +1277,81 @@
     if (ready) ready.onclick = () => { state.flipped = false; sendAction({ action: "ready" }); };
     const fSpk = root.querySelector("#uc-force-speak");
     if (fSpk) fSpk.onclick = () => sendAction({ action: "force_speak" });
+    const bSkipV = root.querySelector("#uc-vote-skip");
+    if (bSkipV) bSkipV.onclick = () => sendAction({ action: "vote", targetId: "skip" });
+    const bBlankBoom = root.querySelector("#uc-blank-boom");
+    if (bBlankBoom) {
+      bBlankBoom.onclick = () => {
+        document.getElementById("uc-boom-modal")?.remove();
+        const m = document.createElement("div");
+        m.id = "uc-boom-modal";
+        m.className = "modal-backdrop";
+        m.innerHTML = `
+          <div class="arc-kp-wrap" style="max-width:360px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <strong style="font-size:16px;">💣 白板自爆猜平民词</strong>
+              <button class="arc-btn sm" id="ub-x" type="button">✕</button>
+            </div>
+            <p style="font-size:12px;color:#52525b;margin-bottom:8px;">猜中平民词直接获胜，猜错将立刻出局！</p>
+            <input class="rw-input" id="ub-inp" maxlength="16" placeholder="输入你猜的平民词..." style="background:#fff;color:#121212;border:3px solid #121212;margin-bottom:10px;" />
+            <button class="arc-btn red full" id="ub-ok" type="button">💥 确认自爆提交</button>
+          </div>
+        `;
+        document.body.appendChild(m);
+        m.querySelector("#ub-x").onclick = () => m.remove();
+        m.onclick = (e) => { if (e.target === m) m.remove(); };
+        m.querySelector("#ub-ok").onclick = () => {
+          const val = m.querySelector("#ub-inp").value.trim();
+          if (!val) return;
+          m.remove();
+          if (window.PartySFX?.skillFX) window.PartySFX.skillFX("claw", "白板自爆猜词！");
+          sendAction({ action: "blank_guess", guess: val });
+        };
+      };
+    }
+    const bSpyBoom = root.querySelector("#uc-spy-boom");
+    if (bSpyBoom) {
+      bSpyBoom.onclick = () => {
+        const val = (root.querySelector("#uc-spy-guess-inp")?.value || "").trim();
+        if (!val) return;
+        if (window.PartySFX?.skillFX) window.PartySFX.skillFX("claw", "卧底临终自爆！");
+        sendAction({ action: "spy_guess", guess: val });
+      };
+    }
+    const bSpyGive = root.querySelector("#uc-spy-giveup");
+    if (bSpyGive) bSpyGive.onclick = () => sendAction({ action: "spy_guess", giveUp: true });
+
+    // 实时倒计时刷新（看词 30s / 投票 20s / 自爆 15s / 结算锁 10s）
+    clearInterval(window._ucTimerInt);
+    if (g.phaseEndsAt || (g.phase === "ended" && g.canRestartAt && Date.now() < g.canRestartAt)) {
+      window._ucTimerInt = setInterval(() => {
+        const now = Date.now();
+        if (g.phaseEndsAt) {
+          const left = Math.max(0, Math.ceil((g.phaseEndsAt - now) / 1000));
+          const elCd = document.getElementById("uc-cd-num");
+          if (elCd) elCd.textContent = left;
+          if (left <= 0) {
+            clearInterval(window._ucTimerInt);
+            refreshGame(true).catch(() => {});
+          }
+        }
+        if (g.phase === "ended" && g.canRestartAt) {
+          const leftLock = Math.max(0, Math.ceil((g.canRestartAt - now) / 1000));
+          const bAg = document.getElementById("uc-again");
+          if (bAg) {
+            if (leftLock > 0) {
+              bAg.disabled = true;
+              bAg.textContent = `⏳ 结算展示中 (${leftLock}s)`;
+            } else {
+              bAg.disabled = false;
+              bAg.className = "arc-btn red full";
+              bAg.textContent = "🔄 再来一局";
+              clearInterval(window._ucTimerInt);
+            }
+          }
+        }
+      }, 500);
+    }
     const toVote = root.querySelector("#uc-to-vote");
     if (toVote) toVote.onclick = () => sendAction({ action: "to_vote" });
     const fRev = root.querySelector("#uc-force-rev");

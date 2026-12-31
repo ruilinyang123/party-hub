@@ -535,6 +535,63 @@ def test_five_players_no_duplicate_slots():
         assert "party-hub-session-v1" in txt, f"{rel} 缺少统一会话键名！"
 
 
+# ==================== 14. v2.3.0 头像防重 / 踢人重排号 / selectedGame / 卧底自爆与10秒结算锁 ====================
+def test_v230_avatars_seats_and_undercover_upgrades():
+    code, ps = make_room(5, "v230专项房")
+    # 1. 头像不重复：p2 试图抢占 p1 的头像必须返回 400；换空闲头像 🦖 必须 200
+    r0 = req("GET", f"/hub-api/api/rooms/{code}", token=ps[0]["token"])[1]["room"]
+    p1_ava = next(p["avatar"] for p in r0["players"] if p["id"] == ps[0]["id"])
+    st_dup_ava, _ = req("PATCH", f"/hub-api/api/rooms/{code}/profile", {"avatar": p1_ava}, ps[1]["token"])
+    assert st_dup_ava == 400, f"抢占他人头像应返回 400，实际 {st_dup_ava}"
+    st_ok_ava, _ = req("PATCH", f"/hub-api/api/rooms/{code}/profile", {"avatar": "🦖"}, ps[1]["token"])
+    assert st_ok_ava == 200
+
+    # 2. 踢掉 2 号玩家后，剩余 4 名真人座位号必须自动紧凑重排为 [1, 2, 3, 4]
+    st_k, dk = req("DELETE", f"/hub-api/api/rooms/{code}/players/{ps[1]['id']}", token=ps[0]["token"])
+    assert st_k == 200
+    seats = sorted(p["seat"] for p in dk["room"]["players"] if not p["isVirtual"])
+    assert seats == [1, 2, 3, 4], f"踢人后座位应重排为 [1,2,3,4]，实际 {seats}"
+
+    # 3. 房主设置 selectedGame = 'undercover' -> 新玩家 join 立刻拿到 selectedGame == 'undercover'
+    req("PATCH", f"/hub-api/api/rooms/{code}/settings", {"selectedGame": "undercover"}, ps[0]["token"])
+    st_j, dj = req("POST", f"/hub-api/api/rooms/{code}/join", {"deviceId": "dev_v230_new"})
+    assert st_j == 201 and dj["room"]["selectedGame"] == "undercover"
+
+    # 4. 谁是卧底引擎：30s看词超时自动进发言 -> 卧底被投出进 spy_guess -> 自爆猜中平民词翻盘 -> 10秒结算锁拦截重开
+    uc_room = {
+        "code": "9230", "hostPlayerId": "p1",
+        "players": {f"p{i}": {"id": f"p{i}", "name": f"玩家{i}", "avatar": "🦊", "seat": i, "joinedAt": i, "isVirtual": False} for i in range(1, 6)},
+    }
+    g = pge.start_game(uc_room, "undercover", {"includeBlank": True})
+    assert g["phase"] == "deal" and g["phaseEndsAt"] is not None
+    # 模拟 30s 超时 -> serialize_game 自动推进到 speak
+    g["phaseEndsAt"] = 1
+    sv = pge.serialize_game(uc_room, "p1", False)
+    assert sv["phase"] == "speak", "看词超时应自动进入发言"
+
+    # 白板自爆猜错出局 -> 游戏继续；再投出卧底 -> 进入 spy_guess -> 卧底猜中平民词绝地翻盘！
+    blank_id = next(pid for pid, r in g["roles"].items() if r == "blank")
+    spy_id = next(pid for pid, r in g["roles"].items() if r == "spy")
+    pge.handle_action(uc_room, uc_room["players"][blank_id], {"action": "blank_guess", "guess": "肯定不对的词"})
+    assert blank_id not in g["aliveIds"] and g["phase"] == "reveal"
+    pge.handle_action(uc_room, uc_room["players"]["p1"], {"action": "next_round"})
+    pge.handle_action(uc_room, uc_room["players"]["p1"], {"action": "to_vote"})
+    for pid in list(g["aliveIds"]):
+        tid = "skip" if pid == spy_id else spy_id
+        pge.handle_action(uc_room, uc_room["players"][pid], {"action": "vote", "targetId": tid})
+    assert g["phase"] == "spy_guess" and g["pendingSpyId"] == spy_id, "投出卧底应进入临终自爆阶段"
+
+    pge.handle_action(uc_room, uc_room["players"][spy_id], {"action": "spy_guess", "guess": g["civWord"]})
+    assert g["phase"] == "ended" and g["winner"] == "spy" and g["canRestartAt"] is not None
+
+    # 10秒结算锁拦截：未满10秒重开必须报错！
+    try:
+        pge.start_game(uc_room, "undercover", {})
+        raise AssertionError("10秒结算展示期内应禁止重开")
+    except ValueError:
+        pass
+
+
 if __name__ == "__main__":
     run_case("1. 房间踢人 / 机器人增减 / 人数不足拦截", test_room_kick_bots_and_min_players)
     run_case("2. 狼人杀特殊玩法：奶穿 / 连守拦截 / 平票 / 毒杀猎人不开枪", test_werewolf_special_rules)
@@ -549,6 +606,7 @@ if __name__ == "__main__":
     run_case("11. 越权与错回合拦截（德州/假面艺术家/狼人杀）", test_illegal_action_interceptions)
     run_case("12. Node 后端协议对齐 & 前端入口与封面资源完整性校验", test_node_and_frontend_parity)
     run_case("13. 5人重复入房防重校验（1设备=1席位 + 自动跳当前游戏 + 会话键统一）", test_five_players_no_duplicate_slots)
+    run_case("14. v2.3.0 头像防重 / 踢人重排连续号 / selectedGame / 卧底自爆与10秒结算锁", test_v230_avatars_seats_and_undercover_upgrades)
 
     passed = sum(1 for _, s, _ in RESULTS if s == "PASS")
     failed = sum(1 for _, s, _ in RESULTS if s == "FAIL")

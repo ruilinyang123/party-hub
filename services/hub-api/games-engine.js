@@ -458,12 +458,17 @@ function startGame(room, gameType, options = {}) {
       pairKey: `${pair[0]}|${pair[1]}`,
     };
 
+    if (room.activeGame?.type === "undercover" && room.activeGame.phase === "ended" && !options.force && Date.now() < (room.activeGame.canRestartAt || 0)) {
+      const waitSec = Math.ceil((room.activeGame.canRestartAt - Date.now()) / 1000);
+      throw new Error(`结算展示中，请等待 ${waitSec} 秒后再开下一局`);
+    }
     room.activeGame = {
       id: crypto.randomBytes(4).toString("hex"),
       type: "undercover",
       version: 1,
       round: 1,
-      phase: "deal", // deal | speak | vote | reveal | ended
+      phase: "deal", // deal | speak | vote | spy_guess | reveal | ended
+      phaseEndsAt: Date.now() + 30000,
       civWord,
       spyWord,
       roles,
@@ -473,7 +478,11 @@ function startGame(room, gameType, options = {}) {
       startPlayerId: startPl.id,
       votes: {},
       lastEliminated: null,
+      pendingSpyId: null,
       winner: null,
+      winReason: "",
+      endedAt: null,
+      canRestartAt: null,
     };
     return room.activeGame;
   }
@@ -763,30 +772,81 @@ function handleGameAction(room, actor, payload = {}) {
 
   // ---------- 谁是卧底 ----------
   if (g.type === "undercover") {
+    tickUndercoverTimers(room, g);
     if (action === "ready" && g.phase === "deal") {
       if (!g.readyIds.includes(actor.id)) g.readyIds.push(actor.id);
-      if (g.readyIds.length >= g.aliveIds.length) g.phase = "speak";
+      if (g.readyIds.length >= g.aliveIds.length) {
+        g.phase = "speak";
+        g.phaseEndsAt = null;
+      }
     } else if (action === "to_vote" && g.phase === "speak") {
       g.phase = "vote";
       g.votes = {};
+      g.phaseEndsAt = Date.now() + 20000;
     } else if (action === "force_speak" && g.phase === "deal") {
       g.phase = "speak";
+      g.phaseEndsAt = null;
     } else if (action === "vote" && g.phase === "vote") {
       if (!g.aliveIds.includes(actor.id)) throw new Error("你已出局，无法投票");
       const targetId = payload.targetId;
-      if (!g.aliveIds.includes(targetId) || targetId === actor.id) throw new Error("请选择有效的其他存活玩家");
+      if (targetId !== "skip" && (!g.aliveIds.includes(targetId) || targetId === actor.id)) {
+        throw new Error("请选择有效的其他存活玩家");
+      }
       g.votes[actor.id] = targetId;
       if (Object.keys(g.votes).length >= g.aliveIds.length) {
         resolveUndercoverVote(room, g);
       }
     } else if (action === "force_reveal" && g.phase === "vote") {
       resolveUndercoverVote(room, g);
+    } else if (action === "blank_guess" && g.phase === "speak") {
+      if (!g.aliveIds.includes(actor.id) || g.roles[actor.id] !== "blank") {
+        throw new Error("只有存活的白板可以在发言阶段自爆猜词");
+      }
+      const guess = String(payload.guess || "").trim().toLowerCase();
+      if (!guess) throw new Error("请输入你猜测的平民词");
+      if (guess === String(g.civWord || "").trim().toLowerCase()) {
+        g.phase = "ended";
+        g.winner = "blank";
+        g.winReason = `💥 白板 ${actor.name} 自爆精准猜中平民词「${g.civWord}」，逆天翻盘获胜！`;
+        g.phaseEndsAt = null;
+        g.endedAt = Date.now();
+        g.canRestartAt = g.endedAt + 10000;
+      } else {
+        g.aliveIds = g.aliveIds.filter((id) => id !== actor.id);
+        g.lastEliminated = { id: actor.id, name: actor.name, role: "blank", reason: `自爆猜「${payload.guess}」失败出局` };
+        finalizeUndercoverAfterElim(g);
+      }
+    } else if (action === "spy_guess" && g.phase === "spy_guess") {
+      if (actor.id !== g.pendingSpyId && actor.id !== room.hostPlayerId) {
+        throw new Error("只有被投出的卧底可以进行临终自爆");
+      }
+      if (payload.giveUp) {
+        g.pendingSpyId = null;
+        finalizeUndercoverAfterElim(g);
+      } else {
+        const guess = String(payload.guess || "").trim().toLowerCase();
+        if (!guess) throw new Error("请输入你猜测的平民词");
+        g.pendingSpyId = null;
+        if (guess === String(g.civWord || "").trim().toLowerCase()) {
+          const sp = room.players[actor.id];
+          g.phase = "ended";
+          g.winner = "spy";
+          g.winReason = `💥 卧底 ${sp?.name || ""} 临终自爆猜中平民词「${g.civWord}」，绝地翻盘获胜！`;
+          g.phaseEndsAt = null;
+          g.endedAt = Date.now();
+          g.canRestartAt = g.endedAt + 10000;
+        } else {
+          if (g.lastEliminated) g.lastEliminated.reason = `临终自爆猜「${payload.guess}」失败`;
+          finalizeUndercoverAfterElim(g);
+        }
+      }
     } else if (action === "next_round" && g.phase === "reveal") {
       g.round += 1;
       const aliveCands = g.aliveIds.filter((id) => id !== g.startPlayerId);
       const pool = aliveCands.length ? aliveCands : g.aliveIds;
       if (pool.length) g.startPlayerId = pool[Math.floor(Math.random() * pool.length)];
       g.phase = "speak";
+      g.phaseEndsAt = null;
       g.votes = {};
       g.lastEliminated = null;
     }
@@ -1206,11 +1266,60 @@ function resolveWerewolfDayVote(room, g) {
   g.phase = "day_reveal";
 }
 
+function finalizeUndercoverAfterElim(g) {
+  const aliveSpies = g.aliveIds.filter((id) => g.roles[id] === "spy").length;
+  const aliveBlanks = g.aliveIds.filter((id) => g.roles[id] === "blank").length;
+  const aliveCivs = g.aliveIds.filter((id) => g.roles[id] === "civ").length;
+
+  g.phaseEndsAt = null;
+  if (aliveSpies === 0 && aliveBlanks === 0) {
+    g.phase = "ended";
+    g.winner = "civ";
+    g.winReason = "所有卧底与白板已被清除，平民阵营获胜！";
+    g.endedAt = Date.now();
+    g.canRestartAt = g.endedAt + 10000;
+  } else if (g.aliveIds.length <= 2 || aliveCivs <= aliveSpies) {
+    g.phase = "ended";
+    g.winner = aliveSpies > 0 ? "spy" : "blank";
+    g.winReason = aliveSpies > 0 ? "卧底成功潜伏至最后，卧底阵营获胜！" : "白板笑到最后，白板逆袭获胜！";
+    g.endedAt = Date.now();
+    g.canRestartAt = g.endedAt + 10000;
+  } else {
+    g.phase = "reveal";
+  }
+}
+
+function tickUndercoverTimers(room, g) {
+  if (!g || g.type !== "undercover" || !g.phaseEndsAt) return false;
+  if (Date.now() < g.phaseEndsAt) return false;
+  if (g.phase === "deal") {
+    g.phase = "speak";
+    g.phaseEndsAt = null;
+    g.version += 1;
+    return true;
+  }
+  if (g.phase === "vote") {
+    resolveUndercoverVote(room, g);
+    g.version += 1;
+    return true;
+  }
+  if (g.phase === "spy_guess") {
+    g.pendingSpyId = null;
+    finalizeUndercoverAfterElim(g);
+    g.version += 1;
+    return true;
+  }
+  return false;
+}
+
 function resolveUndercoverVote(room, g) {
   const counts = {};
-  Object.values(g.votes).forEach((tid) => { counts[tid] = (counts[tid] || 0) + 1; });
+  Object.values(g.votes).forEach((tid) => {
+    if (tid && tid !== "skip") counts[tid] = (counts[tid] || 0) + 1;
+  });
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  const eliminatedId = sorted.length ? sorted[0][0] : null;
+  const isTie = sorted.length >= 2 && sorted[0][1] === sorted[1][1];
+  const eliminatedId = (!isTie && sorted.length) ? sorted[0][0] : null;
   if (eliminatedId) {
     g.aliveIds = g.aliveIds.filter((id) => id !== eliminatedId);
     g.lastEliminated = {
@@ -1219,20 +1328,17 @@ function resolveUndercoverVote(room, g) {
       role: g.roles[eliminatedId],
       votes: counts,
     };
-  }
-  const aliveSpies = g.aliveIds.filter((id) => g.roles[id] === "spy").length;
-  const aliveBlanks = g.aliveIds.filter((id) => g.roles[id] === "blank").length;
-  const aliveCivs = g.aliveIds.filter((id) => g.roles[id] === "civ").length;
-
-  if (aliveSpies === 0 && aliveBlanks === 0) {
-    g.phase = "ended";
-    g.winner = "civ";
-  } else if (g.aliveIds.length <= 2 || aliveCivs <= aliveSpies) {
-    g.phase = "ended";
-    g.winner = aliveSpies > 0 ? "spy" : "blank";
+    // 卧底被投出局时触发 15 秒临终自爆猜平民词机会！
+    if (g.roles[eliminatedId] === "spy") {
+      g.pendingSpyId = eliminatedId;
+      g.phase = "spy_guess";
+      g.phaseEndsAt = Date.now() + 15000;
+      return;
+    }
   } else {
-    g.phase = "reveal";
+    g.lastEliminated = { id: null, name: isTie ? "平票平安轮" : "全员弃票", role: null, votes: counts };
   }
+  finalizeUndercoverAfterElim(g);
 }
 
 function autoDedupeJustOne(g) {
@@ -1336,9 +1442,12 @@ function serializeGameForViewer(room, viewerId, isScreen = false) {
   }
 
   if (g.type === "undercover") {
+    tickUndercoverTimers(room, g);
     const ended = g.phase === "ended";
     return {
       id: g.id, type: g.type, version: g.version, round: g.round, phase: g.phase,
+      phaseEndsAt: g.phaseEndsAt || null,
+      serverNow: Date.now(),
       players,
       aliveIds: g.aliveIds,
       readyIds: g.readyIds,
@@ -1348,7 +1457,10 @@ function serializeGameForViewer(room, viewerId, isScreen = false) {
       myWord: viewer ? (g.words[viewer] || null) : null,
       myRole: viewer && ended ? g.roles[viewer] : (viewer && g.roles[viewer] === "blank" ? "blank" : null),
       lastEliminated: g.lastEliminated,
+      pendingSpyId: g.pendingSpyId || null,
       winner: g.winner,
+      winReason: g.winReason || "",
+      canRestartAt: g.canRestartAt || null,
       revealAll: ended ? { civWord: g.civWord, spyWord: g.spyWord, roles: g.roles, words: g.words } : null,
     };
   }
