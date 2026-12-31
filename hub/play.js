@@ -94,10 +94,13 @@
     return data;
   }
 
-  async function refreshGame() {
+  async function refreshGame(force = false) {
     if (!state.session?.code) return;
     const isScreen = state.role === "host";
     const data = await api(`/api/rooms/${encodeURIComponent(state.session.code)}/game${isScreen ? "?view=screen" : ""}`);
+    const snapHash = JSON.stringify({ r: data.room, g: data.game, role: state.role });
+    if (!force && snapHash === state.lastSnapHash) return;
+    state.lastSnapHash = snapHash;
     state.room = data.room;
     state.game = data.game;
     if (state.game && state.game.type) state.targetGame = state.game.type;
@@ -440,7 +443,7 @@
                 <span class="seat-no">${p.seat} 号位</span>
                 <div class="rw-row" style="gap:4px;">
                   ${p.id === me.id ? `<span class="tag-pill tag-good">我</span>` : `<span class="tag-pill">换座</span>`}
-                  ${me.isHost && p.id !== me.id ? `<button class="btn btn-sm btn-kick" data-kick="${p.id}" type="button" style="padding:2px 6px;background:rgba(239,68,68,0.25);color:#ff7b89;border-color:rgba(239,68,68,0.4);" title="移出房间">✕</button>` : ""}
+                  ${me.isHost && p.id !== me.id ? `<button class="btn btn-sm btn-kick" data-kick="${p.id}" type="button" style="min-width:34px;min-height:34px;padding:4px 8px;font-size:14px;font-weight:900;background:rgba(239,68,68,0.3);color:#ff7b89;border:1.5px solid rgba(239,68,68,0.6);border-radius:9px;" title="移出房间">✕</button>` : ""}
                 </div>
               </div>
               <div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div>
@@ -472,17 +475,42 @@
     root.querySelector("#btn-invite-play").onclick = openQr;
     const btnEditMe = root.querySelector("#btn-edit-me");
     if (btnEditMe) {
-      btnEditMe.onclick = async () => {
-        const newName = window.prompt("修改你的昵称（方便大家认出你）：", me.name);
-        if (!newName || !newName.trim()) return;
-        try {
-          await api(`/api/rooms/${state.session.code}/profile`, {
-            method: "PATCH",
-            body: JSON.stringify({ name: newName.trim().slice(0, 16) }),
-          });
-          if (window.PartySFX) window.PartySFX.pop();
-          await refreshGame();
-        } catch (err) { state.error = err.message; render(); }
+      btnEditMe.onclick = () => {
+        document.getElementById("play-rename-modal")?.remove();
+        const m = document.createElement("div");
+        m.id = "play-rename-modal";
+        m.className = "modal-backdrop";
+        m.innerHTML = `
+          <div class="arc-kp-wrap" style="max-width:360px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <strong style="font-size:16px;">✏️ 修改我的昵称</strong>
+              <button class="arc-btn sm" id="rn-x" type="button">✕</button>
+            </div>
+            <input class="rw-input" id="rn-inp" maxlength="16" value="${esc(me.name)}" placeholder="输入独特昵称（不可重名）" style="background:#fff;color:#121212;border:3px solid #121212;margin-bottom:8px;" />
+            <div id="rn-err" style="color:#dc2626;font-size:12px;font-weight:800;min-height:16px;margin-bottom:8px;"></div>
+            <button class="arc-btn gold full" id="rn-ok" type="button">✅ 保存昵称</button>
+          </div>
+        `;
+        document.body.appendChild(m);
+        m.querySelector("#rn-x").onclick = () => m.remove();
+        m.onclick = (e) => { if (e.target === m) m.remove(); };
+        m.querySelector("#rn-ok").onclick = async () => {
+          const val = m.querySelector("#rn-inp").value.trim().slice(0, 16);
+          const errEl = m.querySelector("#rn-err");
+          if (!val) { errEl.textContent = "昵称不能为空"; return; }
+          try {
+            await api(`/api/rooms/${state.session.code}/profile`, {
+              method: "PATCH",
+              body: JSON.stringify({ name: val }),
+            });
+            if (window.PartySFX) window.PartySFX.pop();
+            m.remove();
+            await refreshGame(true);
+          } catch (err) {
+            if (window.PartySFX) window.PartySFX.slam();
+            errEl.textContent = err.message;
+          }
+        };
       };
     }
     const btnAdd1 = root.querySelector("#btn-add-1-bot");

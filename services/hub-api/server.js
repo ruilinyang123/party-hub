@@ -270,6 +270,26 @@ function findPlayerByDevice(room, deviceId) {
   return Object.values(room.players).find((p) => !p.isVirtual && p.deviceId && p.deviceId === clean) || null;
 }
 
+function isNameTaken(room, name, excludePlayerId = null) {
+  const target = String(name || "").trim().toLowerCase();
+  if (!target) return false;
+  return Object.values(room.players).some(
+    (p) => p.id !== excludePlayerId && String(p.name || "").trim().toLowerCase() === target
+  );
+}
+
+function pickUniqueProfile(room) {
+  const used = new Set(Object.values(room.players).map((p) => String(p.name || "").trim().toLowerCase()));
+  for (let i = 0; i < DEFAULT_NICKNAMES.length; i++) {
+    const prof = pickDefaultProfile(i);
+    if (!used.has(prof.name.toLowerCase())) return prof;
+  }
+  const base = pickDefaultProfile(Object.keys(room.players).length);
+  let suffix = 2;
+  while (used.has(`${base.name}${suffix}`.toLowerCase())) suffix += 1;
+  return { ...base, name: `${base.name}${suffix}` };
+}
+
 // ---------- Express & Socket.IO ----------
 const app = express();
 app.set("trust proxy", true);
@@ -369,11 +389,15 @@ app.post("/api/rooms/:code/join", (req, res) => {
 
   const { token, deviceId, playerName, avatar } = req.body || {};
   const cleanDev = String(deviceId || "").trim().slice(0, 64) || null;
+  const cleanName = String(playerName || "").trim().slice(0, 16);
   const existing = findPlayerByToken(room, token || req.headers["x-player-token"]) || findPlayerByDevice(room, cleanDev);
   if (existing) {
     if (cleanDev && !existing.deviceId) existing.deviceId = cleanDev;
-    if (playerName && String(playerName).trim()) {
-      existing.name = String(playerName).trim().slice(0, 16);
+    if (cleanName) {
+      if (isNameTaken(room, cleanName, existing.id)) {
+        return res.status(400).json({ error: `昵称「${cleanName}」已被占用，请换一个` });
+      }
+      existing.name = cleanName;
     }
     if (avatar && String(avatar).trim()) {
       existing.avatar = String(avatar).trim().slice(0, 4);
@@ -393,14 +417,16 @@ app.post("/api/rooms/:code/join", (req, res) => {
     });
   }
 
-  const count = Object.keys(room.players).length;
-  const profile = pickDefaultProfile(count);
+  if (cleanName && isNameTaken(room, cleanName)) {
+    return res.status(400).json({ error: `昵称「${cleanName}」已被占用，请换一个` });
+  }
+  const profile = pickUniqueProfile(room);
   const newId = randomId("p");
   const newToken = randomToken();
 
   const player = {
     id: newId,
-    name: String(playerName || "").trim().slice(0, 16) || profile.name,
+    name: cleanName || profile.name,
     avatar: String(avatar || "").trim().slice(0, 4) || profile.avatar,
     color: profile.color,
     token: newToken,
@@ -440,6 +466,9 @@ app.patch("/api/rooms/:code/profile", (req, res) => {
   if (name !== undefined) {
     const clean = String(name).trim().slice(0, 16);
     if (!clean) return res.status(400).json({ error: "昵称不能为空" });
+    if (isNameTaken(room, clean, player.id)) {
+      return res.status(400).json({ error: `昵称「${clean}」已被占用，请换一个` });
+    }
     player.name = clean;
   }
   if (avatar !== undefined && String(avatar).trim()) {
@@ -473,9 +502,12 @@ app.post("/api/rooms/:code/virtual-players", (req, res) => {
     return res.status(403).json({ error: "当前房间已开启「仅房主可记账/管理」" });
   }
 
-  const count = Object.keys(room.players).length;
-  const profile = pickDefaultProfile(count);
-  const name = String(req.body?.name || "").trim().slice(0, 16) || profile.name;
+  const cleanName = String(req.body?.name || "").trim().slice(0, 16);
+  if (cleanName && isNameTaken(room, cleanName)) {
+    return res.status(400).json({ error: `昵称「${cleanName}」已被占用，请换一个` });
+  }
+  const profile = pickUniqueProfile(room);
+  const name = cleanName || profile.name;
   const avatar = String(req.body?.avatar || "").trim().slice(0, 4) || profile.avatar;
 
   const pid = randomId("vp");

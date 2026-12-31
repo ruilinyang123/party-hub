@@ -437,15 +437,17 @@
           <div class="ct-name">${esc(p.name)}</div>
         `;
 
-        // 轻点立刻弹轮盘 / 长按380ms自动弹轮盘 / 拖拽>14px拉线甩筹码
+        // 轻点立刻弹轮盘（容忍拇指抖动<28px）/ 长按360ms自动弹轮盘 / 拖拽>=28px拉线甩筹码
         let drag = null;
         let holdTimer = null;
         el.onpointerdown = (e) => {
           e.preventDefault();
-          drag = { fromId: p.id, sx: e.clientX, sy: e.clientY, moved: false, targetId: null, openedByHold: false };
+          el.classList.add("is-pressed");
+          drag = { fromId: p.id, sx: e.clientX, sy: e.clientY, dist: 0, moved: false, targetId: null, openedByHold: false };
           holdTimer = setTimeout(() => {
             if (drag && !drag.moved) {
               drag.openedByHold = true;
+              el.classList.remove("is-pressed");
               if (window.PartySFX) window.PartySFX.pop();
               openChipRadial(p);
             }
@@ -453,7 +455,8 @@
 
           const onMove = (ev) => {
             if (!drag || drag.openedByHold) return;
-            if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 14) {
+            drag.dist = Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy);
+            if (drag.dist > 28) {
               drag.moved = true;
               clearTimeout(holdTimer);
             }
@@ -469,7 +472,7 @@
             arena.querySelectorAll(".ct-seat").forEach((s) => {
               const sid = s.dataset.pid;
               const sp = ctPosMap[sid];
-              const hit = sid !== drag.fromId && sp && Math.hypot(ev.clientX - sp.gx, ev.clientY - sp.gy) < 46;
+              const hit = sid !== drag.fromId && sp && Math.hypot(ev.clientX - sp.gx, ev.clientY - sp.gy) < 52;
               s.classList.toggle("drop-hover", hit);
               if (hit) hitId = sid;
             });
@@ -478,6 +481,7 @@
 
           const onUp = () => {
             clearTimeout(holdTimer);
+            el.classList.remove("is-pressed");
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onUp);
@@ -490,7 +494,7 @@
             if (d.moved && d.targetId) {
               if (window.PartySFX) window.PartySFX.pop();
               openChipDenomSheet("single", d.fromId, d.targetId);
-            } else if (!d.moved) {
+            } else if (!d.moved || d.dist < 48) {
               if (window.PartySFX) window.PartySFX.tap();
               openChipRadial(p);
             }
@@ -1170,19 +1174,48 @@
       mountChipTable(root);
       const btnAdd = root.querySelector("#ct-add-player");
       if (btnAdd) {
-        btnAdd.onclick = async () => {
-          const name = window.prompt("输入要加到圆桌的玩家昵称（留空自动分配可爱昵称）：", "");
-          if (name === null) return;
-          try {
-            if (window.PartySFX) window.PartySFX.pop();
-            const d = await api(`/api/rooms/${state.room.code}/virtual-players`, {
-              method: "POST",
-              body: JSON.stringify({ name: name.trim() }),
-            });
-            state.room = d.room;
-            syncMeFromRoom();
-            renderAll();
-          } catch (err) { alert(err.message); }
+        btnAdd.onclick = () => {
+          document.getElementById("ct-add-modal")?.remove();
+          const m = document.createElement("div");
+          m.id = "ct-add-modal";
+          m.className = "modal-backdrop";
+          m.innerHTML = `
+            <div class="arc-kp-wrap" style="max-width:370px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <strong style="font-size:16px;">➕ 添加玩家上桌</strong>
+                <button class="arc-btn sm" id="ct-add-x" type="button">✕</button>
+              </div>
+              <input class="rw-input" id="ct-add-inp" maxlength="16" placeholder="输入昵称（留空自动分配不重名头像）" style="background:#fff;color:#121212;border:3px solid #121212;margin-bottom:10px;" />
+              <div id="ct-add-err" style="color:#dc2626;font-size:12px;font-weight:800;min-height:16px;margin-bottom:8px;"></div>
+              <button class="arc-btn gold full" id="ct-add-ok" type="button">✅ 立刻加入圆桌</button>
+            </div>
+          `;
+          document.body.appendChild(m);
+          m.querySelector("#ct-add-x").onclick = () => m.remove();
+          m.onclick = (e) => { if (e.target === m) m.remove(); };
+          const okBtn = m.querySelector("#ct-add-ok");
+          okBtn.onclick = async () => {
+            if (okBtn.disabled) return;
+            okBtn.disabled = true;
+            const errEl = m.querySelector("#ct-add-err");
+            errEl.textContent = "";
+            try {
+              const name = m.querySelector("#ct-add-inp").value.trim();
+              const d = await api(`/api/rooms/${state.room.code}/virtual-players`, {
+                method: "POST",
+                body: JSON.stringify({ name }),
+              });
+              if (window.PartySFX) window.PartySFX.pop();
+              m.remove();
+              state.room = d.room;
+              syncMeFromRoom();
+              renderAll();
+            } catch (err) {
+              if (window.PartySFX) window.PartySFX.slam();
+              errEl.textContent = err.message;
+              okBtn.disabled = false;
+            }
+          };
         };
       }
       const btnZimo = root.querySelector("#ct-zimo-btn");

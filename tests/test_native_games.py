@@ -495,10 +495,24 @@ def test_five_players_no_duplicate_slots():
             assert len(dj["room"]["players"]) == idx, f"当前应为 {idx} 人，实际 {len(dj['room']['players'])} 人"
 
     assert len(ids) == 5
+    # 禁止重名校验：新设备用已占用昵称 join 必须返回 400；改名重名必须 400；添加虚拟玩家重名必须 400
+    st_dup_join, _ = req("POST", f"/hub-api/api/rooms/{code}/join", {"playerName": "房主", "deviceId": "dev_99"})
+    assert st_dup_join == 400, f"重名入房应返回 400，实际 {st_dup_join}"
+    p2_tok = req("POST", f"/hub-api/api/rooms/{code}/join", {"deviceId": "dev_2"})[1]["me"]["token"]
+    st_dup_ren, _ = req("PATCH", f"/hub-api/api/rooms/{code}/profile", {"name": "房主"}, p2_tok)
+    assert st_dup_ren == 400, f"改名重名应返回 400，实际 {st_dup_ren}"
+    st_dup_vp, _ = req("POST", f"/hub-api/api/rooms/{code}/virtual-players", {"name": "房主"}, host_tok)
+    assert st_dup_vp == 400, f"虚拟玩家重名应返回 400，实际 {st_dup_vp}"
+    # 踢人后再默认加虚拟玩家，绝不能生成与现有玩家重名的默认名
+    st_vp, dvp = req("POST", f"/hub-api/api/rooms/{code}/virtual-players", {"name": ""}, host_tok)
+    assert st_vp == 201
+    names = [p["name"] for p in dvp["room"]["players"]]
+    assert len(names) == len(set(names)), f"存在重名玩家: {names}"
+
     # 开启狼人杀后，房间快照必须带 activeGameType == 'werewolf' 供自动跳转
     req("POST", f"/hub-api/api/rooms/{code}/game/start", {"gameType": "werewolf"}, host_tok)
     st3, d3 = req("POST", f"/hub-api/api/rooms/{code}/join", {"deviceId": "dev_2"})
-    assert st3 == 200 and d3["room"]["activeGameType"] == "werewolf" and len(d3["room"]["players"]) == 5
+    assert st3 == 200 and d3["room"]["activeGameType"] == "werewolf" and len(d3["room"]["players"]) == 6
 
     # 静态校验：app.js / room-widget.js / play.js 全部统一使用 party-hub-session-v1，绝不出现旧错键
     for rel in ["hub/app.js", "hub/room-widget.js", "hub/play.js"]:

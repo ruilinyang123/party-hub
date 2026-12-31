@@ -316,6 +316,7 @@ html[data-role="host"] .ct-arena { height: min(64dvh, 510px); }
   display: flex; flex-direction: column; align-items: center;
   cursor: grab; z-index: 10; touch-action: none;
 }
+.ct-seat.is-pressed .ct-ring { transform: scale(0.9); }
 .ct-seat.drop-hover .ct-ring {
   transform: scale(1.16); border-color: var(--arc-gold);
   box-shadow: 0 0 0 5px rgba(255,210,63,0.42), 0 0 24px var(--arc-gold);

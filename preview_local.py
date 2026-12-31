@@ -226,6 +226,29 @@ def _find_by_device(room, device_id):
     return None
 
 
+def _is_name_taken(room, name, exclude_id=None):
+    target = str(name or "").strip().lower()
+    if not target:
+        return False
+    for p in room["players"].values():
+        if p["id"] != exclude_id and str(p.get("name") or "").strip().lower() == target:
+            return True
+    return False
+
+
+def _pick_unique_profile(room):
+    used = {str(p.get("name") or "").strip().lower() for p in room["players"].values()}
+    for i in range(len(DEFAULT_NICKNAMES)):
+        prof = _pick_profile(i)
+        if prof["name"].lower() not in used:
+            return prof
+    base = _pick_profile(len(room["players"]))
+    suffix = 2
+    while f'{base["name"]}{suffix}'.lower() in used:
+        suffix += 1
+    return {**base, "name": f'{base["name"]}{suffix}'}
+
+
 def _bot_step(room):
     """在本地预览模式下，自动替房间内所有机器人完成当前阶段的合法随机决策。"""
     g = room.get("activeGame")
@@ -500,21 +523,26 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
 
             if action == "join":
                 clean_dev = str(body.get("deviceId") or "").strip()[:64] or None
+                clean_name = str(body.get("playerName") or "").strip()[:16]
                 existing = _find_by_token(room, self._token(body)) or _find_by_device(room, clean_dev)
                 if existing:
                     if clean_dev and not existing.get("deviceId"):
                         existing["deviceId"] = clean_dev
-                    if body.get("playerName") and str(body.get("playerName")).strip():
-                        existing["name"] = str(body.get("playerName")).strip()[:16]
+                    if clean_name:
+                        if _is_name_taken(room, clean_name, existing["id"]):
+                            return self._send_json(400, {"error": f"昵称「{clean_name}」已被占用，请换一个"})
+                        existing["name"] = clean_name
                     if body.get("avatar") and str(body.get("avatar")).strip():
                         existing["avatar"] = str(body.get("avatar")).strip()[:4]
                     return self._send_json(200, {"room": _serialize_room(room), "me": {**existing, "isHost": existing["id"] == room["hostPlayerId"]}})
-                prof = _pick_profile(len(room["players"]))
+                if clean_name and _is_name_taken(room, clean_name):
+                    return self._send_json(400, {"error": f"昵称「{clean_name}」已被占用，请换一个"})
+                prof = _pick_unique_profile(room)
                 pid = _rid("p")
                 token = secrets.token_hex(16)
                 player = {
                     "id": pid,
-                    "name": str(body.get("playerName") or "").strip()[:16] or prof["name"],
+                    "name": clean_name or prof["name"],
                     "avatar": str(body.get("avatar") or "").strip()[:4] or prof["avatar"],
                     "color": prof["color"],
                     "token": token,
@@ -533,11 +561,14 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
             if action == "virtual-players":
                 if room["hostOnlyRecord"] and actor["id"] != room["hostPlayerId"]:
                     return self._send_json(403, {"error": "当前仅房主可管理"})
-                prof = _pick_profile(len(room["players"]))
+                clean_name = str(body.get("name") or "").strip()[:16]
+                if clean_name and _is_name_taken(room, clean_name):
+                    return self._send_json(400, {"error": f"昵称「{clean_name}」已被占用，请换一个"})
+                prof = _pick_unique_profile(room)
                 pid = _rid("vp")
                 room["players"][pid] = {
                     "id": pid,
-                    "name": str(body.get("name") or "").strip()[:16] or prof["name"],
+                    "name": clean_name or prof["name"],
                     "avatar": prof["avatar"],
                     "color": prof["color"],
                     "token": None,
@@ -741,8 +772,13 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json(401, {"error": "身份已失效"})
 
             if action == "profile":
-                if body.get("name"):
-                    actor["name"] = str(body["name"]).strip()[:16]
+                if "name" in body:
+                    clean_name = str(body.get("name") or "").strip()[:16]
+                    if not clean_name:
+                        return self._send_json(400, {"error": "昵称不能为空"})
+                    if _is_name_taken(room, clean_name, actor["id"]):
+                        return self._send_json(400, {"error": f"昵称「{clean_name}」已被占用，请换一个"})
+                    actor["name"] = clean_name
                 if body.get("avatar"):
                     actor["avatar"] = str(body["avatar"]).strip()[:4]
                 return self._send_json(200, {"room": _serialize_room(room), "me": {**actor, "isHost": actor["id"] == room["hostPlayerId"]}})
