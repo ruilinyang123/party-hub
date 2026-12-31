@@ -219,24 +219,39 @@
             return;
           }
           const code = kpCode.join("");
+          if (btn.dataset.busy === "1") return;
+          btn.dataset.busy = "1";
           try {
             const isHost = document.documentElement.getAttribute("data-role") === "host";
+            const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
+            let existingTok = "";
+            try {
+              const s = JSON.parse(localStorage.getItem("party-hub-session-v1") || "null");
+              if (s && s.code === code && s.token) existingTok = s.token;
+            } catch {}
             const resp = await fetch(`/hub-api/api/rooms/${encodeURIComponent(code)}/join`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ playerName: isHost ? "大屏主机" : "" }),
+              body: JSON.stringify({
+                token: existingTok || undefined,
+                deviceId,
+                playerName: isHost ? "大屏主机" : "",
+              }),
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) throw new Error(data.error || "房间不存在，请核对 4 位房号");
-            localStorage.setItem("party-hub-room-session-v1", JSON.stringify({
+            localStorage.setItem("party-hub-session-v1", JSON.stringify({
               code: data.room.code, token: data.me.token, playerId: data.me.id,
             }));
             if (window.PartySFX) window.PartySFX.pop();
             document.getElementById("v2-kp-modal").hidden = true;
-            window.location.href = `/?room=${encodeURIComponent(data.room.code)}`;
+            const targetGame = data.room.activeGameType || "werewolf";
+            window.location.href = `/play/?game=${encodeURIComponent(targetGame)}&room=${encodeURIComponent(data.room.code)}`;
           } catch (e) {
             if (window.PartySFX) window.PartySFX.slam();
             if (err) err.textContent = e.message;
+          } finally {
+            btn.dataset.busy = "0";
           }
         } else if (kpCode.length < 4) {
           if (window.PartySFX) window.PartySFX.tap();

@@ -466,6 +466,47 @@ def test_node_and_frontend_parity():
             assert (BASE_DIR / "hub" / img).exists(), f"缺失封面图片: {img}"
 
 
+# ==================== 12. 5人重复入房防重校验（1设备严格=1席位） ====================
+def test_five_players_no_duplicate_slots():
+    # 5 台设备：房主开房 + 4 位朋友入房，每人用相同 deviceId 重复 join 3 次，总人数必须严格 == 5！
+    st, d0 = req("POST", "/hub-api/api/rooms", {"playerName": "房主", "deviceId": "dev_1"})
+    assert st == 201
+    code = d0["room"]["code"]
+    host_id = d0["me"]["id"]
+    host_tok = d0["me"]["token"]
+    # 房主自己再 join 2 次 -> 还是 1 人
+    for _ in range(2):
+        st2, dr = req("POST", f"/hub-api/api/rooms/{code}/join", {"deviceId": "dev_1"})
+        assert st2 == 200 and dr["me"]["id"] == host_id and len(dr["room"]["players"]) == 1
+
+    # 4 位朋友每人重复 join 3 次（模拟大厅拨盘 + 跳游戏页 + 刷新）
+    ids = {host_id}
+    for idx in range(2, 6):
+        dev = f"dev_{idx}"
+        first_id = None
+        for attempt in range(3):
+            stj, dj = req("POST", f"/hub-api/api/rooms/{code}/join", {"deviceId": dev})
+            assert stj in (200, 201)
+            if first_id is None:
+                first_id = dj["me"]["id"]
+                ids.add(first_id)
+            else:
+                assert dj["me"]["id"] == first_id, f"设备 {dev} 第 {attempt+1} 次加入产生了重复账号！"
+            assert len(dj["room"]["players"]) == idx, f"当前应为 {idx} 人，实际 {len(dj['room']['players'])} 人"
+
+    assert len(ids) == 5
+    # 开启狼人杀后，房间快照必须带 activeGameType == 'werewolf' 供自动跳转
+    req("POST", f"/hub-api/api/rooms/{code}/game/start", {"gameType": "werewolf"}, host_tok)
+    st3, d3 = req("POST", f"/hub-api/api/rooms/{code}/join", {"deviceId": "dev_2"})
+    assert st3 == 200 and d3["room"]["activeGameType"] == "werewolf" and len(d3["room"]["players"]) == 5
+
+    # 静态校验：app.js / room-widget.js / play.js 全部统一使用 party-hub-session-v1，绝不出现旧错键
+    for rel in ["hub/app.js", "hub/room-widget.js", "hub/play.js"]:
+        txt = (BASE_DIR / rel).read_text(encoding="utf-8")
+        assert "party-hub-room-session-v1" not in txt, f"{rel} 存在错误会话键名！"
+        assert "party-hub-session-v1" in txt, f"{rel} 缺少统一会话键名！"
+
+
 if __name__ == "__main__":
     run_case("1. 房间踢人 / 机器人增减 / 人数不足拦截", test_room_kick_bots_and_min_players)
     run_case("2. 狼人杀特殊玩法：奶穿 / 连守拦截 / 平票 / 毒杀猎人不开枪", test_werewolf_special_rules)
@@ -479,6 +520,7 @@ if __name__ == "__main__":
     run_case("10. 阿瓦隆7人局：第4轮双败保护 + 刺客刺杀梅林逆转", test_avalon_7p_double_fail_and_assassin)
     run_case("11. 越权与错回合拦截（德州/假面艺术家/狼人杀）", test_illegal_action_interceptions)
     run_case("12. Node 后端协议对齐 & 前端入口与封面资源完整性校验", test_node_and_frontend_parity)
+    run_case("13. 5人重复入房防重校验（1设备=1席位 + 自动跳当前游戏 + 会话键统一）", test_five_players_no_duplicate_slots)
 
     passed = sum(1 for _, s, _ in RESULTS if s == "PASS")
     failed = sum(1 for _, s, _ in RESULTS if s == "FAIL")

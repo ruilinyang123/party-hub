@@ -190,6 +190,7 @@ def _serialize_room(room):
         "initialChips": int(init) if init.is_integer() else init,
         "hostOnlyRecord": bool(room["hostOnlyRecord"]),
         "hostPlayerId": room["hostPlayerId"],
+        "activeGameType": room["activeGame"]["type"] if room.get("activeGame") else None,
         "createdAt": room["createdAt"],
         "players": players,
         "transactions": list(reversed(room["transactions"][-150:])),
@@ -211,6 +212,16 @@ def _find_by_token(room, token):
         return None
     for p in room["players"].values():
         if p.get("token") == token:
+            return p
+    return None
+
+
+def _find_by_device(room, device_id):
+    clean = str(device_id or "").strip()
+    if not clean:
+        return None
+    for p in room["players"].values():
+        if not p.get("isVirtual") and p.get("deviceId") == clean:
             return p
     return None
 
@@ -460,6 +471,7 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                 "avatar": str(body.get("avatar") or "").strip()[:4] or prof["avatar"],
                 "color": prof["color"],
                 "token": token,
+                "deviceId": str(body.get("deviceId") or "").strip()[:64] or None,
                 "isVirtual": False,
                 "seat": 1,
                 "joinedAt": int(time.time() * 1000),
@@ -487,8 +499,15 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json(404, {"error": "房间不存在，请检查 4 位房间号"})
 
             if action == "join":
-                existing = _find_by_token(room, body.get("token"))
+                clean_dev = str(body.get("deviceId") or "").strip()[:64] or None
+                existing = _find_by_token(room, self._token(body)) or _find_by_device(room, clean_dev)
                 if existing:
+                    if clean_dev and not existing.get("deviceId"):
+                        existing["deviceId"] = clean_dev
+                    if body.get("playerName") and str(body.get("playerName")).strip():
+                        existing["name"] = str(body.get("playerName")).strip()[:16]
+                    if body.get("avatar") and str(body.get("avatar")).strip():
+                        existing["avatar"] = str(body.get("avatar")).strip()[:4]
                     return self._send_json(200, {"room": _serialize_room(room), "me": {**existing, "isHost": existing["id"] == room["hostPlayerId"]}})
                 prof = _pick_profile(len(room["players"]))
                 pid = _rid("p")
@@ -499,6 +518,7 @@ class PartyHubHandler(http.server.SimpleHTTPRequestHandler):
                     "avatar": str(body.get("avatar") or "").strip()[:4] or prof["avatar"],
                     "color": prof["color"],
                     "token": token,
+                    "deviceId": clean_dev,
                     "isVirtual": False,
                     "seat": _next_seat(room),
                     "joinedAt": int(time.time() * 1000),

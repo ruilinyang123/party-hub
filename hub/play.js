@@ -330,20 +330,32 @@
       </div>
     `;
 
+    let joiningBusy = false;
     const doJoin = async () => {
+      if (joiningBusy) return;
+      joiningBusy = true;
       try {
         const code = joinDigits.join("");
         if (code.length < 4) throw new Error("请先按满 4 位房间号，或点下方直接开新房");
         const nick = isPad ? "大屏观战" : "";
-        const d = await api(`/api/rooms/${encodeURIComponent(code)}/join`, { method: "POST", body: JSON.stringify({ playerName: nick }) });
+        const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
+        const saved = loadSession();
+        const tok = saved && saved.code === code ? saved.token : undefined;
+        const d = await api(`/api/rooms/${encodeURIComponent(code)}/join`, {
+          method: "POST",
+          body: JSON.stringify({ token: tok, deviceId, playerName: nick }),
+        });
         if (window.PartySFX) window.PartySFX.pop();
         saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
+        if (d.room.activeGameType) state.targetGame = d.room.activeGameType;
         connectSocket(d.room.code);
         await refreshGame();
       } catch (e) {
         if (window.PartySFX) window.PartySFX.slam();
         state.error = e.message;
         render();
+      } finally {
+        joiningBusy = false;
       }
     };
 
@@ -366,14 +378,17 @@
     });
 
     root.querySelector("#g-btn-create").onclick = async () => {
+      if (joiningBusy) return;
+      joiningBusy = true;
       try {
         if (window.PartySFX) window.PartySFX.pop();
         const nick = isPad ? "大屏主机" : "";
-        const d = await api("/api/rooms", { method: "POST", body: JSON.stringify({ playerName: nick }) });
+        const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
+        const d = await api("/api/rooms", { method: "POST", body: JSON.stringify({ playerName: nick, deviceId }) });
         saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
         connectSocket(d.room.code);
         await refreshGame();
-      } catch (e) { state.error = e.message; render(); }
+      } catch (e) { state.error = e.message; render(); } finally { joiningBusy = false; }
     };
   }
 
@@ -404,6 +419,17 @@
       </div>
 
       ${state.error ? `<div class="rw-alert">${esc(state.error)}</div>` : ""}
+
+      <div class="rw-panel" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-color:var(--arc-gold);">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="width:44px;height:44px;border-radius:50%;background:#182034;border:2.5px solid var(--arc-gold);display:flex;align-items:center;justify-content:center;font-size:24px;">${esc(me.avatar)}</div>
+          <div>
+            <div style="font-size:11px;color:var(--arc-gold);font-weight:900;">你的专属席位（1人1号不重复）</div>
+            <div style="font-size:17px;font-weight:900;">${me.seat} 号 · ${esc(me.name)} ${me.isHost ? "👑房主" : ""}</div>
+          </div>
+        </div>
+        <button class="arc-btn gold sm" id="btn-edit-me" type="button">✏️ 改昵称</button>
+      </div>
 
       <div class="rw-panel">
         <h3><span>圆桌顺时针座位（已入座 ${realPlayers.length} 人，本游戏至少需 ${meta.min} 人）</span></h3>
@@ -444,6 +470,21 @@
     `;
 
     root.querySelector("#btn-invite-play").onclick = openQr;
+    const btnEditMe = root.querySelector("#btn-edit-me");
+    if (btnEditMe) {
+      btnEditMe.onclick = async () => {
+        const newName = window.prompt("修改你的昵称（方便大家认出你）：", me.name);
+        if (!newName || !newName.trim()) return;
+        try {
+          await api(`/api/rooms/${state.session.code}/profile`, {
+            method: "PATCH",
+            body: JSON.stringify({ name: newName.trim().slice(0, 16) }),
+          });
+          if (window.PartySFX) window.PartySFX.pop();
+          await refreshGame();
+        } catch (err) { state.error = err.message; render(); }
+      };
+    }
     const btnAdd1 = root.querySelector("#btn-add-1-bot");
     if (btnAdd1) {
       btnAdd1.onclick = async () => {
@@ -1775,7 +1816,7 @@
     }, 2000);
 
     const saved = loadSession();
-    const urlRoom = new URLSearchParams(window.location.search).get("room");
+    const urlRoom = (new URLSearchParams(window.location.search).get("room") || "").trim();
     if (saved && (!urlRoom || urlRoom === saved.code)) {
       state.session = saved;
       try {
@@ -1784,6 +1825,23 @@
         return;
       } catch {
         saveSession(null);
+      }
+    }
+    // 如果 URL 带了 ?room=XXXX（如扫码或从大厅拨盘跳入），直接用本机 deviceId 自动入座（1人1席不重复！）
+    if (urlRoom) {
+      try {
+        const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
+        const d = await api(`/api/rooms/${encodeURIComponent(urlRoom)}/join`, {
+          method: "POST",
+          body: JSON.stringify({ deviceId, playerName: state.role === "host" ? "大屏观战" : "" }),
+        });
+        saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
+        if (d.room.activeGameType) state.targetGame = d.room.activeGameType;
+        connectSocket(d.room.code);
+        await refreshGame();
+        return;
+      } catch (e) {
+        state.error = e.message;
       }
     }
     render();

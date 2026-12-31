@@ -242,6 +242,7 @@ function serializeRoom(room) {
     initialChips: initial,
     hostOnlyRecord: Boolean(room.hostOnlyRecord),
     hostPlayerId: room.hostPlayerId,
+    activeGameType: room.activeGame ? room.activeGame.type : null,
     createdAt: room.createdAt,
     players,
     transactions: room.transactions.slice(-150).reverse(),
@@ -261,6 +262,12 @@ function serializeRoom(room) {
 function findPlayerByToken(room, token) {
   if (!token) return null;
   return Object.values(room.players).find((p) => p.token === token) || null;
+}
+
+function findPlayerByDevice(room, deviceId) {
+  const clean = String(deviceId || "").trim();
+  if (!clean) return null;
+  return Object.values(room.players).find((p) => !p.isVirtual && p.deviceId && p.deviceId === clean) || null;
 }
 
 // ---------- Express & Socket.IO ----------
@@ -296,7 +303,7 @@ app.get("/health", (_req, res) => {
 
 // 1. 创建房间
 app.post("/api/rooms", (req, res) => {
-  const { roomName, initialChips = 0, hostOnlyRecord = false, playerName, avatar } = req.body || {};
+  const { roomName, initialChips = 0, hostOnlyRecord = false, playerName, avatar, deviceId } = req.body || {};
   const initNum = Number(initialChips);
   if (!Number.isFinite(initNum) || Math.abs(initNum) > 10000000) {
     return res.status(400).json({ error: "初始筹码必须是有效数字" });
@@ -313,6 +320,7 @@ app.post("/api/rooms", (req, res) => {
     avatar: String(avatar || "").trim().slice(0, 4) || profile.avatar,
     color: profile.color,
     token,
+    deviceId: String(deviceId || "").trim().slice(0, 64) || null,
     isVirtual: false,
     seat: 1,
     joinedAt: Date.now(),
@@ -359,9 +367,11 @@ app.post("/api/rooms/:code/join", (req, res) => {
   const room = store.rooms[code];
   if (!room) return res.status(404).json({ error: "房间不存在，请检查 4 位房间号" });
 
-  const { token, playerName, avatar } = req.body || {};
-  const existing = findPlayerByToken(room, token);
+  const { token, deviceId, playerName, avatar } = req.body || {};
+  const cleanDev = String(deviceId || "").trim().slice(0, 64) || null;
+  const existing = findPlayerByToken(room, token || req.headers["x-player-token"]) || findPlayerByDevice(room, cleanDev);
   if (existing) {
+    if (cleanDev && !existing.deviceId) existing.deviceId = cleanDev;
     if (playerName && String(playerName).trim()) {
       existing.name = String(playerName).trim().slice(0, 16);
     }
@@ -394,6 +404,7 @@ app.post("/api/rooms/:code/join", (req, res) => {
     avatar: String(avatar || "").trim().slice(0, 4) || profile.avatar,
     color: profile.color,
     token: newToken,
+    deviceId: cleanDev,
     isVirtual: false,
     seat: nextFreeSeat(room),
     joinedAt: Date.now(),

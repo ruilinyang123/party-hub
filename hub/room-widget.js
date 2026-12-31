@@ -569,7 +569,8 @@
   // ---------- 业务接口调用 ----------
   async function createRoom(payload) {
     state.errorMsg = "";
-    const data = await api("/api/rooms", { method: "POST", body: JSON.stringify(payload) });
+    const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
+    const data = await api("/api/rooms", { method: "POST", body: JSON.stringify({ ...payload, deviceId }) });
     saveSession({ code: data.room.code, token: data.me.token, playerId: data.me.id });
     state.room = data.room;
     syncMeFromRoom();
@@ -582,9 +583,11 @@
   async function joinRoom(payload) {
     state.errorMsg = "";
     const code = String(payload.code || "").trim();
+    const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
+    const existingTok = state.session && state.session.code === code ? state.session.token : undefined;
     const data = await api(`/api/rooms/${encodeURIComponent(code)}/join`, {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, token: payload.token || existingTok, deviceId }),
     });
     saveSession({ code: data.room.code, token: data.me.token, playerId: data.me.id });
     state.room = data.room;
@@ -592,6 +595,10 @@
     connectSocket(data.room.code);
     state.authModalOpen = false;
     updateUrlRoomParam(data.room.code);
+    if (state.entryMode === "hub" && data.room.activeGameType) {
+      window.location.href = `/play/?game=${encodeURIComponent(data.room.activeGameType)}&room=${encodeURIComponent(data.room.code)}`;
+      return;
+    }
     renderAll();
   }
 

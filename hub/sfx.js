@@ -204,4 +204,17 @@
 
   window.PartySFX = SFX;
   window.playPartyCardFlip = SFX.flip;
+  window.getPartyDeviceId = function () {
+    const KEY = "party-hub-device-id-v1";
+    try {
+      let id = localStorage.getItem(KEY);
+      if (!id) {
+        id = "dev_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem(KEY, id);
+      }
+      return id;
+    } catch {
+      return "dev_mem_" + Math.random().toString(36).slice(2, 10);
+    }
+  };
 })();
