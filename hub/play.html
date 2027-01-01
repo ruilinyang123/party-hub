@@ -91,9 +91,14 @@
       box-shadow: 0 10px 24px rgba(0,0,0,0.5);
     }
     .stage-hero-main { flex: 1; min-width: 0; }
+    .play-hero {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 16px; border-radius: 18px; background: var(--card-bg);
+      border: 1.5px solid var(--card-border-hover); margin-bottom: 14px;
+    }
     .play-kicker { font-size: 11px; color: var(--accent); letter-spacing: 0.14em; font-weight: 800; }
-    .play-title { font-size: clamp(20px, 3vw, 27px); font-weight: 900; margin: 4px 0; }
-    .play-desc { font-size: 13.5px; color: var(--text-muted); }
+    .play-title { font-size: clamp(18px, 3vw, 27px); font-weight: 900; margin: 4px 0; line-height: 1.25; }
+    .play-desc { font-size: 13px; color: var(--text-muted); line-height: 1.45; }
 
     /* 手机端极简指令条 */
     .action-banner {
@@ -172,10 +177,60 @@
       border: 1px dashed var(--card-border); background: rgba(0,0,0,0.34); color: var(--text-muted);
     }
 
-    @media (max-width: 600px) {
-      .stage-hero { padding: 14px; gap: 12px; }
-      .stage-hero-art { width: 64px; height: 86px; }
-      .seat-grid { grid-template-columns: repeat(2, 1fr); }
+    /* 手机端完整自适应：杜绝文字挤扁 & 顶栏截断 */
+    @media (max-width: 680px) {
+      .play-wrap { padding: 10px 10px calc(36px + env(safe-area-inset-bottom, 0px)); }
+      .app-header {
+        flex-wrap: wrap !important;
+        padding: 8px 10px !important;
+        gap: 6px !important;
+      }
+      .app-header .header-left {
+        width: 100%;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .app-header .header-room-pill {
+        flex: 1;
+        max-width: none !important;
+        text-align: center;
+        font-size: 12px;
+        padding: 5px 10px;
+      }
+      .app-header .header-right {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .app-header .icon-btn { padding: 5px 9px; font-size: 12px; }
+
+      .stage-hero {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        padding: 13px;
+        gap: 11px;
+        margin-bottom: 12px;
+      }
+      .stage-hero-art { width: 56px; height: 76px; }
+      .stage-hero-main { flex: 1 1 calc(100% - 72px); min-width: 0; }
+      .stage-hero > .rw-row,
+      .stage-hero > button {
+        width: 100%;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-top: 9px;
+        margin-top: 2px;
+        border-top: 1px dashed rgba(255, 255, 255, 0.14);
+      }
+      .stage-hero > .rw-row > .rw-row { width: 100%; justify-content: flex-end; }
+      .play-title { font-size: 19px; }
+      .play-desc { font-size: 12.5px; }
+      .seat-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .seat-btn { padding: 11px 10px; min-height: 74px; }
+      .seat-name { font-size: 14.5px; }
     }
   </style>
 </head>
@@ -248,7 +303,7 @@
 
   <script src="/vendor/qrcode.min.js"></script>
   <script src="/hub-api/socket.io/socket.io.js"></script>
-  <script src="/sfx.js?v=230"></script>
-  <script src="/play.js?v=230"></script>
+  <script src="/sfx.js?v=231"></script>
+  <script src="/play.js?v=231"></script>
 </body>
 </html>
