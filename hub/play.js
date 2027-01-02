@@ -10,6 +10,8 @@
     undercover: { name: "谁是卧底（联机版）", min: 3, art: "/assets/cards/undercover.jpg", tip: "3~10 人 · 3D 翻牌看词 · 大按钮投票" },
     avalon:     { name: "阿瓦隆（联机版）", min: 5, art: "/assets/cards/avalon-cover.jpg", tip: "5~10 人 · 6人黄金局 · 专属视野与终局刺杀" },
     holdem:     { name: "德州扑克（联机版）", min: 2, art: "/assets/cards/holdem.jpg", tip: "2~8 人 · 大屏发公共牌 · 手机按住偷看底牌 · 自动比牌" },
+    wits:       { name: "神算大富翁（联机版）", min: 2, art: "/assets/cards/wits-cover.jpg", tip: "2~10 人 · 趣味冷知识估数 + 阶梯赔率押注 · 7 题定胜负" },
+    crown:      { name: "皇冠大盗（联机版）", min: 4, art: "/assets/cards/crown-cover.jpg", tip: "4~8 人 · 1~6 点掷骰同醒 · 2 分钟极速捉贼与真相时间轴" },
     taboo:      { name: "害你在心口难开（联机版）", min: 2, art: "/assets/cards/taboo.jpg", tip: "2~10 人 · 隐藏自己禁词 · 一键抓包" },
     justone:    { name: "只言片语 Just One（联机版）", min: 3, art: "/assets/cards/justone.jpg", tip: "3~10 人 · 同时写提示 · 自动消重" },
     fakeartist: { name: "假面艺术家（联机版）", min: 3, art: "/assets/cards/fakeartist.jpg", tip: "3~10 人 · 共享画布接力画一笔 · 揪出假面" },
@@ -76,6 +78,11 @@
     lastSnapHash: "",
     isLocalPreview: false,
     error: "",
+    witsInput: "",
+    witsDraftBets: {},
+    witsRoundKey: "",
+    clockOffsetMs: 0,
+    lastHudAutoRefreshAt: 0,
   };
 
   function esc(s) {
@@ -109,11 +116,14 @@
     state.lastSnapHash = snapHash;
     state.room = data.room;
     state.game = data.game;
+    if (state.game && state.game.serverNow) {
+      state.clockOffsetMs = state.game.serverNow - Date.now();
+    }
     if (state.game && state.game.type) {
       state.targetGame = state.game.type;
     } else if (state.room && state.room.selectedGame) {
       const me = myPlayer();
-      if (me && !me.isHost) state.targetGame = state.room.selectedGame;
+      if (!me || !me.isHost) state.targetGame = state.room.selectedGame;
     }
     const meNow = myPlayer();
     if (meNow && meNow.isHost && !state.game && state.room && state.room.selectedGame !== state.targetGame) {
@@ -212,14 +222,42 @@
   // ==================== 渲染入口 & v2.0 舞台引擎 ====================
   function applyStageTheme() {
     const gt = state.game ? state.game.type : state.targetGame;
-    const isTable = ["werewolf", "onuw", "avalon"].includes(gt);
-    const isFelt = gt === "holdem";
+    const isTable = ["werewolf", "onuw", "avalon", "crown"].includes(gt);
+    const isFelt = gt === "holdem" || gt === "wits";
     const ph = state.game?.phase || "";
-    const isDay = ["day_speak", "day_vote", "day_reveal", "discuss", "vote", "propose", "vote_team", "ended"].includes(ph);
+    const isDay = ["day_speak", "day_vote", "day_reveal", "discuss", "vote", "revote", "reveal", "propose", "vote_team", "ended"].includes(ph);
     document.body.className = [
       !state.game ? "stage-pop" : isTable ? "stage-table" : isFelt ? "stage-felt" : "stage-pop",
       isTable && isDay ? "stage-day" : "",
     ].filter(Boolean).join(" ");
+  }
+
+  function formatNumberDisplay(val) {
+    if (val === null || val === undefined || val === "") return "";
+    const s = String(val);
+    const parts = s.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.join(".");
+  }
+
+  function renderRoundHud({ phaseLabel, guide, endsAt = null, totalSec = 30, extraBadge = "" }) {
+    const now = Date.now() + (state.clockOffsetMs || 0);
+    const remSec = endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : null;
+    const pct = endsAt && totalSec > 0 ? Math.max(0, Math.min(100, ((endsAt - now) / (totalSec * 1000)) * 100)) : 100;
+    const urgent = remSec !== null && remSec <= 5;
+    return `
+      <div class="round-hud-bar" ${endsAt ? `data-hud-ends-at="${endsAt}" data-hud-total="${totalSec}"` : ""}>
+        <div class="round-hud-top">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="round-hud-phase">${esc(phaseLabel)}</span>
+            ${extraBadge ? `<span class="tag-pill">${esc(extraBadge)}</span>` : ""}
+          </div>
+          ${remSec !== null ? `<span class="round-hud-timer ${urgent ? "urgent" : ""}" data-hud-timer>⏱ ${remSec}s</span>` : ""}
+        </div>
+        <div class="round-hud-guide">${esc(guide)}</div>
+        ${endsAt ? `<div class="round-hud-track"><div class="round-hud-fill" data-hud-fill style="width:${pct.toFixed(1)}%"></div></div>` : ""}
+      </div>
+    `;
   }
 
   /* 通用 360° 椭圆圆桌渲染器（自己在 6 点钟 + SVG 发光指向射线） */
@@ -296,8 +334,12 @@
   function render() {
     applyStageTheme();
     const pill = document.getElementById("play-room-pill");
-    const me = myPlayer();
-    pill.textContent = state.room && me ? `${me.avatar} 我是 ${me.seat || "?"}号 ${me.name} · #${state.room.code}` : "未入房";
+    const realMe = myPlayer();
+    const screenOnly = Boolean(state.session?.isScreenOnly || (state.role === "host" && !realMe && state.room));
+    const me = realMe || (screenOnly ? { id: "__screen__", name: "大屏展示", avatar: "📺", seat: 0, isHost: false, isScreenOnly: true } : null);
+    pill.textContent = state.room && me
+      ? (me.isScreenOnly ? `📺 大屏观战 · #${state.room.code}` : `${me.avatar} 我是 ${me.seat || "?"}号 ${me.name} · #${state.room.code}`)
+      : "未入房";
 
     document.querySelectorAll("#play-role-switch .role-btn").forEach((b) => b.classList.toggle("active", b.dataset.role === state.role));
 
@@ -317,6 +359,8 @@
     else if (g.type === "undercover") renderUndercover(root, g, me);
     else if (g.type === "avalon") renderAvalon(root, g, me);
     else if (g.type === "holdem") renderHoldem(root, g, me);
+    else if (g.type === "wits") renderWits(root, g, me);
+    else if (g.type === "crown") renderCrown(root, g, me);
     else if (g.type === "taboo") renderTaboo(root, g, me);
     else if (g.type === "justone") renderJustOne(root, g, me);
     else if (g.type === "fakeartist") renderFakeArtist(root, g, me);
@@ -332,9 +376,9 @@
     root.innerHTML = `
       <div class="arc-kp-wrap" style="${isPad ? "max-width:520px;margin-top:26px;" : ""}">
         <div style="text-align:center;">
-          <div style="font-size:11px;font-weight:900;letter-spacing:1.5px;color:#b45309;">${isPad ? "📺 PAD 大屏模式 · 无需起昵称" : "🎮 零表单极速入房"}</div>
+          <div style="font-size:11px;font-weight:900;letter-spacing:1.5px;color:#b45309;">${isPad ? "📺 PAD 大屏模式 · 免占位只展示游戏进度" : "🎮 零表单极速入房"}</div>
           <h2 class="serif" style="font-size:${isPad ? "30px" : "24px"};font-weight:900;margin:4px 0;">${esc(meta.name)}</h2>
-          <p style="font-size:12.5px;color:#52525b;">${esc(meta.tip)} · 按 4 位房号直接进桌</p>
+          <p style="font-size:12.5px;color:#52525b;">${isPad ? "输入 4 位房号直接投屏：不占用玩家座位、不发身份牌，专供全场看进度与倒计时" : `${esc(meta.tip)} · 按 4 位房号直接进桌`}</p>
         </div>
         ${state.error ? `<div class="rw-alert" style="margin-top:10px;">${esc(state.error)}</div>` : ""}
         <div class="arc-kp-slots">
@@ -343,11 +387,13 @@
         <div class="arc-kp-grid">
           ${["1","2","3","4","5","6","7","8","9","del","0","go"].map((k) => {
             const cls = k === "del" ? "del" : k === "go" ? "go" : "";
-            const txt = k === "del" ? "⌫ 删除" : k === "go" ? "加入 →" : k;
+            const txt = k === "del" ? "⌫ 删除" : k === "go" ? (isPad ? "大屏投屏 →" : "加入 →") : k;
             return `<button class="arc-kp-key ${cls}" data-k="${k}" type="button">${txt}</button>`;
           }).join("")}
         </div>
-        <button class="arc-btn gold full" id="g-btn-create" type="button" style="margin-top:12px;">➕ 没有房号？直接创建新房间</button>
+        ${isPad
+          ? `<div style="margin-top:12px;text-align:center;font-size:12px;color:#64748b;font-weight:700;">💡 先用任意一台手机点「创建新房间」，再把 4 位房号输到这里即可同步大屏</div>`
+          : `<button class="arc-btn gold full" id="g-btn-create" type="button" style="margin-top:12px;">➕ 没有房号？直接创建新房间</button>`}
       </div>
     `;
 
@@ -357,20 +403,30 @@
       joiningBusy = true;
       try {
         const code = joinDigits.join("");
-        if (code.length < 4) throw new Error("请先按满 4 位房间号，或点下方直接开新房");
-        const nick = isPad ? "大屏观战" : "";
+        if (code.length < 4) throw new Error("请先按满 4 位房间号" + (isPad ? "" : "，或点下方直接开新房"));
+        if (isPad) {
+          // 大屏模式免占位：仅校验房间存在，不调 /join、不占座位！
+          const d = await api(`/api/rooms/${encodeURIComponent(code)}`);
+          if (window.PartySFX) window.PartySFX.pop();
+          saveSession({ code: d.room.code, isScreenOnly: true, token: null, playerId: null });
+          if (d.room.activeGameType) state.targetGame = d.room.activeGameType;
+          else if (d.room.selectedGame) state.targetGame = d.room.selectedGame;
+          connectSocket(d.room.code);
+          await refreshGame(true);
+          return;
+        }
         const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
         const saved = loadSession();
         const tok = saved && saved.code === code ? saved.token : undefined;
         const d = await api(`/api/rooms/${encodeURIComponent(code)}/join`, {
           method: "POST",
-          body: JSON.stringify({ token: tok, deviceId, playerName: nick }),
+          body: JSON.stringify({ token: tok, deviceId, playerName: "" }),
         });
         if (window.PartySFX) window.PartySFX.pop();
         saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
         if (d.room.activeGameType) state.targetGame = d.room.activeGameType;
         connectSocket(d.room.code);
-        await refreshGame();
+        await refreshGame(true);
       } catch (e) {
         if (window.PartySFX) window.PartySFX.slam();
         state.error = e.message;
@@ -398,19 +454,21 @@
       };
     });
 
-    root.querySelector("#g-btn-create").onclick = async () => {
-      if (joiningBusy) return;
-      joiningBusy = true;
-      try {
-        if (window.PartySFX) window.PartySFX.pop();
-        const nick = isPad ? "大屏主机" : "";
-        const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
-        const d = await api("/api/rooms", { method: "POST", body: JSON.stringify({ playerName: nick, deviceId }) });
-        saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
-        connectSocket(d.room.code);
-        await refreshGame();
-      } catch (e) { state.error = e.message; render(); } finally { joiningBusy = false; }
-    };
+    const btnCreate = root.querySelector("#g-btn-create");
+    if (btnCreate) {
+      btnCreate.onclick = async () => {
+        if (joiningBusy) return;
+        joiningBusy = true;
+        try {
+          if (window.PartySFX) window.PartySFX.pop();
+          const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
+          const d = await api("/api/rooms", { method: "POST", body: JSON.stringify({ playerName: "", deviceId }) });
+          saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
+          connectSocket(d.room.code);
+          await refreshGame(true);
+        } catch (e) { state.error = e.message; render(); } finally { joiningBusy = false; }
+      };
+    }
   }
 
   function renderLobbyRoom(root, me) {
@@ -441,16 +499,26 @@
 
       ${state.error ? `<div class="rw-alert">${esc(state.error)}</div>` : ""}
 
-      <div class="rw-panel" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-color:var(--arc-gold);">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div style="width:44px;height:44px;border-radius:50%;background:#182034;border:2.5px solid var(--arc-gold);display:flex;align-items:center;justify-content:center;font-size:24px;">${esc(me.avatar)}</div>
+      ${me.isScreenOnly ? `
+        <div class="rw-panel" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border:2.5px solid var(--arc-gold);background:rgba(255,210,63,0.12);">
           <div>
-            <div style="font-size:11px;color:var(--arc-gold);font-weight:900;">你的专属席位（1人1号不重复）</div>
-            <div style="font-size:17px;font-weight:900;">${me.seat} 号 · ${esc(me.name)} ${me.isHost ? "👑房主" : ""}</div>
+            <div style="font-size:12px;color:var(--arc-gold);font-weight:900;letter-spacing:1px;">📺 大屏观战中（免占位 · 不发身份牌）</div>
+            <div style="font-size:22px;font-weight:900;margin-top:4px;">房号 #${esc(state.room.code)} · 等待房主手机开局</div>
           </div>
+          <button class="arc-btn gold" id="btn-screen-exit" type="button">切换房号</button>
         </div>
-        <button class="arc-btn gold sm" id="btn-edit-me" type="button">✏️ 改名 / 换头像</button>
-      </div>
+      ` : `
+        <div class="rw-panel" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-color:var(--arc-gold);">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:44px;height:44px;border-radius:50%;background:#182034;border:2.5px solid var(--arc-gold);display:flex;align-items:center;justify-content:center;font-size:24px;">${esc(me.avatar)}</div>
+            <div>
+              <div style="font-size:11px;color:var(--arc-gold);font-weight:900;">你的专属席位（1人1号不重复）</div>
+              <div style="font-size:17px;font-weight:900;">${me.seat} 号 · ${esc(me.name)} ${me.isHost ? "👑房主" : ""}</div>
+            </div>
+          </div>
+          <button class="arc-btn gold sm" id="btn-edit-me" type="button">✏️ 改名 / 换头像</button>
+        </div>
+      `}
 
       <div class="rw-panel">
         <h3><span>圆桌顺时针座位（已入座 ${realPlayers.length} 人，本游戏至少需 ${meta.min} 人）</span></h3>
@@ -480,9 +548,11 @@
             <button class="arc-btn sm ${state.wwWithHunter ? "gold" : "dark"}" id="btn-opt-hunter" type="button">${state.wwWithHunter ? "✅ 含猎人" : "⬜ 加猎人"}</button>
           </div>
         ` : ""}
-        <button class="arc-btn gold full" id="btn-start-game" style="font-size:17px;padding:15px;" ${realPlayers.length < meta.min ? "disabled" : ""}>
-          🚀 开始 ${esc(meta.name)}
-        </button>
+        ${me.isScreenOnly ? "" : `
+          <button class="arc-btn gold full" id="btn-start-game" style="font-size:17px;padding:15px;" ${realPlayers.length < meta.min ? "disabled" : ""}>
+            🚀 开始 ${esc(meta.name)}
+          </button>
+        `}
       </div>
 
       ${state.game ? `
@@ -601,13 +671,18 @@
         await refreshGame();
       };
     });
-    root.querySelector("#btn-start-game").onclick = () => {
-      startSelectedGame({
-        includeBlank: state.ucIncludeBlank,
-        withGuard: state.wwWithGuard,
-        withHunter: state.wwWithHunter,
-      });
-    };
+    const btnScreenExit = root.querySelector("#btn-screen-exit");
+    if (btnScreenExit) btnScreenExit.onclick = () => { saveSession(null); state.room = null; state.game = null; joinDigits = []; render(); };
+    const btnStartGame = root.querySelector("#btn-start-game");
+    if (btnStartGame) {
+      btnStartGame.onclick = () => {
+        startSelectedGame({
+          includeBlank: state.ucIncludeBlank,
+          withGuard: state.wwWithGuard,
+          withHunter: state.wwWithHunter,
+        });
+      };
+    }
     const btnRun = root.querySelector("#btn-enter-running");
     if (btnRun) btnRun.onclick = () => { state.targetGame = state.game.type; render(); };
   }
@@ -1961,6 +2036,436 @@
     if (bAg) bAg.onclick = () => startSelectedGame({});
   }
 
+  // ==================== 8. 神算大富翁（Wits & Wagers 原生联机） ====================
+  function renderWits(root, g, me) {
+    const isScreen = state.role === "host" || me.isScreenOnly;
+    const pMap = Object.fromEntries(g.players.map((p) => [p.id, p]));
+    const q = g.question || {};
+    const roundKey = `${g.id}_${g.round}_${g.phase}`;
+    if (state.witsRoundKey !== roundKey) {
+      state.witsRoundKey = roundKey;
+      state.witsInput = "";
+      state.witsDraftBets = {};
+    }
+
+    const phaseMeta = {
+      guess:   { label: `第 ${g.round}/${g.totalRounds} 题 · 估数阶段`, total: 30, guide: isScreen ? "所有玩家正在手机端暗箱输入估值数字，大屏隐藏答案" : "凭直觉输入最接近正确答案的数字，越准越容易拿答题奖！" },
+      discuss: { label: `第 ${g.round}/${g.totalRounds} 题 · 亮数讨论`, total: 30, guide: "所有匿名估值已按从小到大排列！先讨论 30 秒，再决定把筹码押在哪个档位" },
+      bet:     { label: `第 ${g.round}/${g.totalRounds} 题 · 筹码押注`, total: 20, guide: `最多押 2 个档位（单档步长 5，本轮上限 ${g.maxBet}），靠边倍率更高！` },
+      reveal:  { label: `第 ${g.round}/${g.totalRounds} 题 · 真相揭晓`, total: 0,  guide: "已按「最接近正确答案（绝对误差最小）」自动结算筹码与答题奖！" },
+      ended:   { label: "🏆 神算大富翁 · 终局榜单", total: 0, guide: "7 题全部结束！可一键同步净胜负到全局筹码账本" },
+    }[g.phase] || { label: "神算大富翁", total: 30, guide: "" };
+
+    const myBal = g.balances?.[me.id] ?? 0;
+    const myLimit = Math.min(g.maxBet || 20, myBal);
+    const draftTotal = Object.values(state.witsDraftBets).reduce((a, b) => a + b, 0);
+    const draftBuckets = Object.keys(state.witsDraftBets).filter((k) => state.witsDraftBets[k] > 0);
+    const ls = g.lastSettlement;
+
+    root.innerHTML = `
+      ${renderRoundHud({
+        phaseLabel: phaseMeta.label,
+        guide: phaseMeta.guide,
+        endsAt: g.phaseEndsAt,
+        totalSec: phaseMeta.total,
+        extraBadge: isScreen ? "📺 大屏公屏" : `🪙 我的积分 ${myBal}`,
+      })}
+
+      ${state.error ? `<div class="rw-alert">${esc(state.error)}</div>` : ""}
+
+      ${q.question && g.phase !== "ended" ? `
+        <div class="wits-q-card">
+          <div style="font-size:11.5px;font-weight:900;color:#FFD23F;letter-spacing:1px;">${esc(q.category || "趣味冷知识")} · 单位：${esc(q.unit || "")}（范围 ${formatNumberDisplay(q.min)} ~ ${formatNumberDisplay(q.max)}）</div>
+          <div class="wits-q-text">${esc(q.question)}</div>
+          <div style="font-size:12px;color:#94a3b8;font-weight:700;">
+            ${g.phase === "guess" ? `已提交估值：${g.guessedIds.length} / ${g.players.length} 人` : g.phase === "bet" ? `已锁定押注：${g.betLockedIds.length} / ${g.players.length} 人` : ""}
+          </div>
+        </div>
+      ` : ""}
+
+      ${g.phase === "guess" ? `
+        ${isScreen ? `
+          <div class="rw-panel">
+            <h3><span>玩家提交进度（${g.guessedIds.length}/${g.players.length}）</span></h3>
+            <div class="seat-grid">
+              ${g.players.map((p) => {
+                const ok = g.guessedIds.includes(p.id);
+                return `<div class="seat-btn ${ok ? "sel" : ""}"><div class="seat-top"><span class="seat-no">${p.seat}号</span><span class="tag-pill ${ok ? "tag-good" : ""}">${ok ? "✅ 已锁数" : "思考中…"}</span></div><div class="seat-name">${esc(p.avatar)} ${esc(p.name)}</div></div>`;
+              }).join("")}
+            </div>
+          </div>
+        ` : g.myGuess !== null && g.myGuess !== undefined ? `
+          <div class="rw-panel" style="text-align:center;padding:24px;">
+            <div style="font-size:13px;color:var(--text-muted);">你已提交估值</div>
+            <div style="font-size:38px;font-weight:900;color:#FFD23F;margin:8px 0;">${formatNumberDisplay(g.myGuess)} ${esc(q.unit || "")}</div>
+            <div style="font-size:12.5px;color:var(--text-muted);">等待其余玩家提交（${g.guessedIds.length}/${g.players.length}）…</div>
+            ${me.isHost ? `<button class="arc-btn sm dark" id="w-force-disc" type="button" style="margin-top:14px;">⏭️ 不等了·立即亮数</button>` : ""}
+          </div>
+        ` : `
+          <div class="rw-panel">
+            <div class="wits-num-display">
+              <span style="font-size:13px;color:#94a3b8;font-weight:700;">我的估值</span>
+              <span>${state.witsInput ? formatNumberDisplay(state.witsInput) : "0"} <small style="font-size:14px;color:#cbd5e1;">${esc(q.unit || "")}</small></span>
+            </div>
+            <div class="arc-kp-grid">
+              ${["1","2","3","4","5","6","7","8","9", (q.precision > 0 ? "." : "clr"), "0", "del"].map((k) => {
+                const txt = k === "del" ? "⌫" : k === "clr" ? "清空" : k;
+                return `<button class="arc-kp-key ${k === "del" || k === "clr" ? "del" : ""}" data-wk="${k}" type="button">${txt}</button>`;
+              }).join("")}
+            </div>
+            <button class="arc-btn gold full" id="w-submit-guess" type="button" style="margin-top:12px;font-size:17px;">🔒 锁定估值数字</button>
+          </div>
+        `}
+      ` : ""}
+
+      ${g.phase === "discuss" || g.phase === "bet" || g.phase === "reveal" ? `
+        <div class="rw-panel">
+          <h3>
+            <span>${g.phase === "reveal" ? "🎯 答案揭晓与倍率档位" : "📊 匿名估值档位（从小到大排序）"}</span>
+            ${g.phase === "bet" && !isScreen ? `<span class="tag-pill tag-good">已押 ${draftTotal} / 上限 ${myLimit}</span>` : ""}
+          </h3>
+          ${ls ? `
+            <div style="background:rgba(34,197,94,0.16);border:2px solid #4ade80;border-radius:16px;padding:14px;margin-bottom:12px;text-align:center;">
+              <div style="font-size:12px;color:#86efac;font-weight:900;">✅ 权威正确答案</div>
+              <div style="font-size:34px;font-weight:900;color:#fff;margin:4px 0;">${formatNumberDisplay(ls.answer)} ${esc(ls.unit || "")}</div>
+              <div style="font-size:12.5px;color:#e2e8f0;line-height:1.5;">${esc(ls.explanation || "")}</div>
+              <div style="font-size:11px;color:#94a3b8;margin-top:4px;">来源：${esc(ls.source || "核验题库")}</div>
+            </div>
+          ` : ""}
+          <div class="wits-bucket-grid">
+            ${(g.buckets || []).map((b) => {
+              const isWin = ls && (ls.winBucketIds || []).includes(b.id);
+              const myAmt = g.myBet ? (g.myBet.stakes?.[b.id] || 0) : (state.witsDraftBets[b.id] || 0);
+              const guesserNames = (b.guesserIds || []).map((id) => pMap[id] ? `${pMap[id].avatar}${pMap[id].name}` : "").filter(Boolean).join("、");
+              return `
+                <div class="wits-bucket ${isWin ? "is-win" : myAmt > 0 ? "is-mine" : ""}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span class="wits-mult-badge">×${b.mult} 倍</span>
+                    <span style="font-size:11px;color:#94a3b8;font-weight:800;">${b.isRef ? "📌 参考档" : `${b.count || 1} 人同数`}</span>
+                  </div>
+                  <div class="wits-bucket-val">${formatNumberDisplay(b.value)} <small style="font-size:12px;color:#cbd5e1;">${esc(q.unit || "")}</small></div>
+                  ${guesserNames ? `<div style="font-size:11px;color:#fde68a;">估数：${esc(guesserNames)}</div>` : ""}
+                  ${g.phase === "bet" && !isScreen && !g.myBet ? `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;">
+                      <button class="arc-btn sm dark" data-wbet="${b.id}" data-wd="-5" type="button" style="padding:6px 10px;">-5</button>
+                      <strong style="font-size:15px;color:#FFD23F;">${myAmt}</strong>
+                      <button class="arc-btn sm gold" data-wbet="${b.id}" data-wd="5" type="button" style="padding:6px 10px;">+5</button>
+                    </div>
+                  ` : myAmt > 0 ? `<div style="font-size:12px;font-weight:900;color:#FFD23F;">🪙 我押了 ${myAmt}</div>` : ""}
+                </div>
+              `;
+            }).join("")}
+          </div>
+
+          ${g.phase === "discuss" && !isScreen ? `
+            <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+              <button class="arc-btn gold" id="w-to-bet" type="button" style="flex:1;">🪙 进入押注</button>
+              <button class="arc-btn dark" id="w-ext-disc" type="button">+15s 讨论</button>
+            </div>
+          ` : ""}
+
+          ${g.phase === "bet" && !isScreen ? `
+            ${g.myBet ? `
+              <div style="text-align:center;margin-top:12px;font-size:13px;color:#FFD23F;font-weight:800;">
+                ✅ 已锁定押注，等待其余玩家（${g.betLockedIds.length}/${g.players.length}）…
+                ${me.isHost ? `<br/><button class="arc-btn sm dark" id="w-force-rev" type="button" style="margin-top:8px;">⏭️ 立即开奖</button>` : ""}
+              </div>
+            ` : `
+              <div style="display:flex;gap:8px;margin-top:12px;">
+                <button class="arc-btn dark" id="w-clear-bet" type="button">清空</button>
+                <button class="arc-btn gold" id="w-lock-bet" type="button" style="flex:1;">🔒 锁定押注（共 ${draftTotal} 积分）</button>
+              </div>
+            `}
+          ` : ""}
+
+          ${g.phase === "reveal" && ls ? `
+            <div style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;">
+              ${g.players.map((p) => {
+                const d = ls.deltas?.[p.id] || 0;
+                const bal = g.balances?.[p.id] ?? 0;
+                return `<div class="seat-btn" style="min-height:60px;padding:10px;"><div class="seat-top"><span>${esc(p.avatar)} ${esc(p.name)}</span><strong style="color:${d > 0 ? "#4ade80" : d < 0 ? "#f87171" : "#94a3b8"};">${d > 0 ? "+" : ""}${d}</strong></div><div style="font-size:12px;color:#FFD23F;font-weight:800;">当前余额：${bal}</div></div>`;
+              }).join("")}
+            </div>
+            ${!isScreen && me.isHost ? `
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+                <button class="arc-btn dark" id="w-void" type="button">⚖️ 本题存疑·作废换题</button>
+                <button class="arc-btn gold" id="w-next" type="button" style="flex:1;">${g.round >= g.totalRounds ? "🏆 查看终局总榜" : "➡️ 进入下一题"}</button>
+              </div>
+            ` : ""}
+          ` : ""}
+        </div>
+      ` : ""}
+
+      ${g.phase === "ended" ? `
+        <div class="rw-panel" style="text-align:center;">
+          <h2 class="serif" style="color:#FFD23F;margin-bottom:10px;">🏆 神算大富翁 · 终局榜单</h2>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+            ${[...g.players].sort((a, b) => (g.balances[b.id] || 0) - (g.balances[a.id] || 0)).map((p, i) => `
+              <div class="crown-hour-row ${i === 0 ? "has-thief" : ""}" style="justify-content:space-between;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="crown-die-badge">${i + 1}</span>
+                  <strong>${esc(p.avatar)} ${esc(p.name)} ${g.winnerIds.includes(p.id) ? "👑" : ""}</strong>
+                </div>
+                <strong style="font-size:18px;color:#FFD23F;">🪙 ${g.balances[p.id] || 0}</strong>
+              </div>
+            `).join("")}
+          </div>
+          ${!isScreen ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="arc-btn gold" id="w-sync-ledger" type="button" style="flex:1;">🪙 赢家记入全局筹码 (+15)</button>
+              <button class="arc-btn dark" id="w-again" type="button">🔄 再来一局</button>
+            </div>
+          ` : ""}
+        </div>
+      ` : ""}
+
+      ${!isScreen && me.isHost ? `<div style="text-align:center;margin-top:12px;"><button class="btn btn-sm" id="btn-end-game" type="button">结束本局返回选座</button></div>` : ""}
+    `;
+
+    root.querySelectorAll("[data-wk]").forEach((btn) => {
+      btn.onclick = () => {
+        const k = btn.dataset.wk;
+        if (window.PartySFX) window.PartySFX.tap();
+        if (k === "del") state.witsInput = state.witsInput.slice(0, -1);
+        else if (k === "clr") state.witsInput = "";
+        else if (k === ".") { if (!state.witsInput.includes(".")) state.witsInput = (state.witsInput || "0") + "."; }
+        else if (state.witsInput.length < 12) state.witsInput = (state.witsInput === "0" ? k : state.witsInput + k);
+        render();
+      };
+    });
+    const bSubG = root.querySelector("#w-submit-guess");
+    if (bSubG) bSubG.onclick = () => {
+      const val = Number(state.witsInput);
+      if (state.witsInput === "" || !Number.isFinite(val)) { state.error = "请先用键盘输入数字"; render(); return; }
+      if (window.PartySFX) window.PartySFX.pop();
+      sendAction({ action: "submit_guess", value: val });
+    };
+    root.querySelectorAll("[data-wbet]").forEach((btn) => {
+      btn.onclick = () => {
+        const bid = btn.dataset.wbet;
+        const delta = Number(btn.dataset.wd);
+        const cur = state.witsDraftBets[bid] || 0;
+        const next = Math.max(0, cur + delta);
+        if (delta > 0) {
+          if (draftTotal + delta > myLimit) { state.error = `本轮最多投入 ${myLimit} 积分`; render(); return; }
+          if (cur === 0 && draftBuckets.length >= 2) { state.error = "最多只能押注 2 个不同档位"; render(); return; }
+        }
+        state.error = "";
+        if (next === 0) delete state.witsDraftBets[bid];
+        else state.witsDraftBets[bid] = next;
+        if (window.PartySFX) window.PartySFX.tap();
+        render();
+      };
+    });
+    const bind = (id, fn) => { const el = root.querySelector(id); if (el) el.onclick = fn; };
+    bind("#w-force-disc", () => sendAction({ action: "force_discuss" }));
+    bind("#w-to-bet", () => sendAction({ action: "to_bet" }));
+    bind("#w-ext-disc", () => sendAction({ action: "extend_discuss" }));
+    bind("#w-clear-bet", () => { state.witsDraftBets = {}; render(); });
+    bind("#w-lock-bet", () => sendAction({ action: "submit_bet", stakes: state.witsDraftBets }));
+    bind("#w-force-rev", () => sendAction({ action: "force_reveal" }));
+    bind("#w-void", () => sendAction({ action: "void_round" }));
+    bind("#w-next", () => sendAction({ action: "next_round" }));
+    bind("#w-again", () => startSelectedGame({}));
+    bind("#w-sync-ledger", () => rewardWinners(g.winnerIds || [], 15, "神算大富翁冠军奖励"));
+    bind("#btn-end-game", () => sendAction({ action: "close" }));
+  }
+
+  // ==================== 9. 皇冠大盗（Cheese Thief 原生联机） ====================
+  function renderCrown(root, g, me) {
+    const isScreen = state.role === "host" || me.isScreenOnly;
+    const pMap = Object.fromEntries(g.players.map((p) => [p.id, p]));
+    const priv = g.myPrivate;
+    const rev = g.revealAll;
+
+    const phaseMeta = {
+      night:   { label: "🌙 深夜信息包 · 30秒快看", total: 30, guide: isScreen ? "所有玩家正在手机端私密查看掷骰点数、皇冠状态与同点醒来者" : "按住下方暗牌查看你的点数与身份！独自醒来的守卫可点圆桌偷看 1 人点数" },
+      discuss: { label: "🗣️ 全员自由盘点 · 谁偷了皇冠", total: 120, guide: "结合「几点醒来」「皇冠在不在」「有没有撞见他人」互相盘问，找出皇冠大盗！" },
+      vote:    { label: "🗳️ 同步指认大盗", total: 20, guide: "点击圆桌上的嫌疑人头像，再按底部大按钮锁定指认！" },
+      revote:  { label: "⚖️ 平票复投 · 30秒决胜", total: 30, guide: "最高票平票！仅可从高亮平票候选中再次指认；若再平票则大盗直接获胜！" },
+      ended:   { label: g.winner === "guards" ? "🛡️ 守卫阵营获胜！" : "👑 皇冠大盗阵营获胜！", total: 0, guide: g.winReason || "真相时间轴已全量揭晓" },
+    }[g.phase] || { label: "皇冠大盗", total: 30, guide: "" };
+
+    const canSelectSeat = !isScreen && (
+      (g.phase === "night" && priv && priv.canInspect && !priv.inspection) ||
+      (g.phase === "vote" && !g.myVote) ||
+      (g.phase === "revote" && !g.myVote)
+    );
+
+    const roleGuide = !priv ? "" : priv.role === "thief"
+      ? "你是【皇冠大盗】！你在你的点数偷走了皇冠，请编造合理的醒来时间，别被投出去！"
+      : priv.role === "accomplice"
+        ? `你是【大盗共犯】！你和 ${pMap[priv.thiefKnownId]?.seat || "?"}号 ${pMap[priv.thiefKnownId]?.name || ""} 同点醒来，请暗中掩护大盗脱身！`
+        : "你是【皇宫守卫】！结合「皇冠在不在」推理大盗在哪一小时下手，投出真正的大盗！";
+
+    root.innerHTML = `
+      ${renderRoundHud({
+        phaseLabel: phaseMeta.label,
+        guide: phaseMeta.guide,
+        endsAt: g.phaseEndsAt,
+        totalSec: phaseMeta.total,
+        extraBadge: g.phase === "night" ? `已看牌 ${g.readyIds.length}/${g.players.length}` : (g.phase === "vote" || g.phase === "revote") ? `已投票 ${g.votedIds.length}/${g.players.length}` : "",
+      })}
+
+      ${state.error ? `<div class="rw-alert">${esc(state.error)}</div>` : ""}
+
+      ${g.phase !== "ended" ? `
+        <div class="rt-stage" id="crown-rt"></div>
+      ` : ""}
+
+      ${!isScreen && priv && g.phase !== "ended" ? `
+        <div class="rw-panel" style="border-color:#FFD23F;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+            <strong style="color:#FFD23F;font-size:14px;">🔒 我的深夜秘密信息包（防偷窥）</strong>
+            <button class="arc-btn sm ${state.flipped ? "gold" : "dark"}" id="cr-peek-toggle" type="button">${state.flipped ? "🙈 隐藏信息" : "👁️ 点击翻看"}</button>
+          </div>
+          ${state.flipped ? `
+            <div style="background:rgba(15,23,42,0.85);border:1.5px solid rgba(255,210,63,0.45);border-radius:14px;padding:12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <span style="font-size:18px;font-weight:900;color:#FFD23F;">${esc(priv.roleName)}</span>
+                <span class="crown-die-badge" style="width:auto;padding:0 12px;">🎲 ${priv.die} 点醒来</span>
+              </div>
+              <div style="margin-top:8px;font-size:13.5px;font-weight:800;color:${priv.crownPresent ? "#4ade80" : "#fb7185"};">
+                ${priv.role === "thief" ? "👑 你在这个点亲手偷走了皇冠！" : priv.crownPresent ? "💎 你醒来时，皇冠还在原地！" : "⚠️ 你醒来时，皇冠已经被偷走了！"}
+              </div>
+              <div style="margin-top:6px;font-size:13px;color:#e2e8f0;">
+                ${priv.coWakers.length ? `👥 与你同点醒来：${priv.coWakers.map((id) => `${pMap[id]?.seat}号 ${pMap[id]?.name}`).join("、")}` : "🌙 你是这个点唯一醒来的人！"}
+              </div>
+              ${priv.inspection ? `
+                <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(56,189,248,0.18);border:1px solid #38bdf8;color:#bae6fd;font-size:13px;font-weight:800;">
+                  🔍 查验结果：${pMap[priv.inspection.targetId]?.seat}号 ${esc(pMap[priv.inspection.targetId]?.name || "")} 的骰子是 🎲 ${priv.inspection.die} 点
+                </div>
+              ` : priv.canInspect && g.phase === "night" ? `
+                <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,210,63,0.16);border:1px dashed #FFD23F;color:#fde68a;font-size:12.5px;font-weight:800;">
+                  ✨ 独醒特权：请点击上方圆桌任意 1 位其他玩家头像，偷偷查看 TA 的骰子点数！
+                </div>
+              ` : ""}
+              <div class="role-guide-pill" style="margin-top:8px;">${esc(roleGuide)}</div>
+            </div>
+          ` : `<div style="text-align:center;padding:12px;color:#94a3b8;font-size:13px;">防身边人偷窥：点右上角「点击翻看」查看你的骰子点数与线索</div>`}
+        </div>
+      ` : ""}
+
+      ${!isScreen && g.phase === "night" ? `
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${g.readyIds.includes(me.id)
+            ? `<div class="rw-panel" style="flex:1;text-align:center;color:#FFD23F;font-weight:800;">✅ 你已准备好，等待其他人（${g.readyIds.length}/${g.players.length}）…</div>`
+            : `<button class="arc-btn gold full" id="cr-ready" type="button">✅ 看完线索·准备进入讨论</button>`}
+          ${me.isHost ? `<button class="arc-btn dark" id="cr-force-disc" type="button">⏭️ 立即开始讨论</button>` : ""}
+        </div>
+      ` : ""}
+
+      ${!isScreen && g.phase === "discuss" ? `
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="arc-btn gold" id="cr-to-vote" type="button" style="flex:1;">🗳️ 结束讨论·立即指认</button>
+          <button class="arc-btn dark" id="cr-ext-disc" type="button">+30s 延时</button>
+        </div>
+      ` : ""}
+
+      ${!isScreen && (g.phase === "vote" || g.phase === "revote") ? `
+        ${g.myVote ? `
+          <div class="rw-panel" style="text-align:center;color:#FFD23F;font-weight:800;">
+            ✅ 你已指认 ${g.myVote === "skip" ? "弃票" : `${pMap[g.myVote]?.seat}号 ${esc(pMap[g.myVote]?.name || "")}`}，等待其余玩家（${g.votedIds.length}/${g.players.length}）…
+            ${me.isHost ? `<br/><button class="arc-btn sm dark" id="cr-force-rev" type="button" style="margin-top:8px;">⏭️ 立即揭晓真相</button>` : ""}
+          </div>
+        ` : `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="arc-btn gold" id="cr-lock-vote" type="button" style="flex:1;" ${state.selectedIds.size ? "" : "disabled"}>
+              🗳️ 锁定指认 ${state.selectedIds.size ? `${pMap[[...state.selectedIds][0]]?.seat}号 ${esc(pMap[[...state.selectedIds][0]]?.name || "")}` : "（请先点圆桌头像）"}
+            </button>
+            <button class="arc-btn dark" id="cr-skip-vote" type="button">弃票</button>
+          </div>
+        `}
+      ` : ""}
+
+      ${g.phase === "ended" && rev ? `
+        <div class="rw-panel">
+          <h3 style="margin-bottom:10px;"><span>🕰️ 1 点 → 6 点真相时间轴</span></h3>
+          <div class="crown-timeline">
+            ${(rev.timeline || []).map((row) => `
+              <div class="crown-hour-row ${row.stoleHere ? "has-thief" : ""}">
+                <div class="crown-die-badge">${row.hour}点</div>
+                <div style="flex:1;">
+                  <div style="font-size:13.5px;font-weight:900;color:#fff;">
+                    ${row.wakers.length ? row.wakers.map((id) => {
+                      const p = pMap[id];
+                      const tag = id === rev.thiefId ? "👑大盗" : (rev.accomplices || []).includes(id) ? "🤝共犯" : "";
+                      return `${p?.avatar || ""}${p?.seat || ""}号${p?.name || ""}${tag ? `(${tag})` : ""}`;
+                    }).join(" · ") : "无人醒来"}
+                  </div>
+                  <div style="font-size:11.5px;color:${row.stoleHere ? "#fda4af" : row.crownPresentBefore ? "#86efac" : "#94a3b8"};margin-top:2px;">
+                    ${row.stoleHere ? "🚨 皇冠在此刻被偷走！" : row.crownPresentBefore ? "💎 皇冠仍在原地" : "💨 皇冠已失窃"}
+                  </div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+          ${!isScreen ? `
+            <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+              <button class="arc-btn gold" id="cr-reward" type="button" style="flex:1;">🪙 胜方记入全局筹码 (+10)</button>
+              <button class="arc-btn dark" id="cr-again" type="button">🔄 再来一局</button>
+            </div>
+          ` : ""}
+        </div>
+      ` : ""}
+
+      ${!isScreen && me.isHost ? `<div style="text-align:center;margin-top:12px;"><button class="btn btn-sm" id="btn-end-game" type="button">结束本局返回选座</button></div>` : ""}
+    `;
+
+    const rtEl = root.querySelector("#crown-rt");
+    if (rtEl) {
+      const revoteSet = g.phase === "revote" ? new Set(g.revoteCandidates || []) : null;
+      mountRoundTable(rtEl, {
+        players: g.players,
+        meId: me.id,
+        selectedIds: state.selectedIds,
+        lineColor: g.phase === "night" ? "#38bdf8" : "#FF4D5A",
+        centerHtml: `
+          <div style="text-align:center;">
+            <div style="font-size:28px;">👑</div>
+            <div style="font-size:12px;font-weight:900;color:#FFD23F;">${g.phase === "night" ? "深夜行动" : g.phase === "discuss" ? "自由盘点" : "投票捉贼"}</div>
+          </div>
+        `,
+        getBadge: (p) => {
+          if (g.phase === "night" && g.readyIds.includes(p.id)) return { text: "已看", cls: "good" };
+          if ((g.phase === "vote" || g.phase === "revote") && g.votedIds.includes(p.id)) return { text: "已投", cls: "good" };
+          if (revoteSet && revoteSet.has(p.id)) return { text: "平票", cls: "evil" };
+          return null;
+        },
+        onSeatClick: canSelectSeat ? (p) => {
+          if (p.id === me.id) return;
+          if (revoteSet && !revoteSet.has(p.id)) return;
+          if (g.phase === "night" && priv && priv.canInspect && !priv.inspection) {
+            if (window.PartySFX) window.PartySFX.pop();
+            state.flipped = true;
+            sendAction({ action: "inspect", targetId: p.id });
+            return;
+          }
+          state.selectedIds = new Set([p.id]);
+          render();
+        } : null,
+      });
+    }
+
+    const bind = (id, fn) => { const el = root.querySelector(id); if (el) el.onclick = fn; };
+    bind("#cr-peek-toggle", () => { state.flipped = !state.flipped; if (window.PartySFX) window.PartySFX.tap(); render(); });
+    bind("#cr-ready", () => sendAction({ action: "ready_night" }));
+    bind("#cr-force-disc", () => sendAction({ action: "to_discuss" }));
+    bind("#cr-to-vote", () => sendAction({ action: "to_vote" }));
+    bind("#cr-ext-disc", () => sendAction({ action: "extend_discuss" }));
+    bind("#cr-lock-vote", () => sendAction({ action: "vote", targetId: [...state.selectedIds][0] }));
+    bind("#cr-skip-vote", () => sendAction({ action: "vote", targetId: "skip" }));
+    bind("#cr-force-rev", () => sendAction({ action: "force_reveal" }));
+    bind("#cr-again", () => startSelectedGame({}));
+    bind("#cr-reward", () => {
+      if (!rev) return;
+      const evilSet = new Set([rev.thiefId, ...(rev.accomplices || [])]);
+      const winIds = g.players.filter((p) => g.winner === "thief" ? evilSet.has(p.id) : !evilSet.has(p.id)).map((p) => p.id);
+      rewardWinners(winIds, 10, `皇冠大盗（${g.winner === "thief" ? "大盗方" : "守卫方"}胜）`);
+    });
+    bind("#btn-end-game", () => sendAction({ action: "close" }));
+  }
+
   // ==================== 启动 ====================
   async function boot() {
     document.documentElement.setAttribute("data-skin", localStorage.getItem(SKIN_KEY) || "newyear");
@@ -2011,6 +2516,33 @@
       }
     }, 2000);
 
+    // 4Hz 统一轮次倒计时 HUD 进度条平滑刷新 + 到点自动拉取状态
+    setInterval(() => {
+      const bars = document.querySelectorAll("[data-hud-ends-at]");
+      if (!bars.length) return;
+      const now = Date.now() + (state.clockOffsetMs || 0);
+      let anyExpired = false;
+      bars.forEach((bar) => {
+        const endsAt = Number(bar.dataset.hudEndsAt || 0);
+        const total = Number(bar.dataset.hudTotal || 30);
+        const remMs = Math.max(0, endsAt - now);
+        const remSec = Math.ceil(remMs / 1000);
+        const pct = total > 0 ? Math.max(0, Math.min(100, (remMs / (total * 1000)) * 100)) : 0;
+        const tEl = bar.querySelector("[data-hud-timer]");
+        const fEl = bar.querySelector("[data-hud-fill]");
+        if (tEl) {
+          tEl.textContent = `⏱ ${remSec}s`;
+          tEl.classList.toggle("urgent", remSec <= 5);
+        }
+        if (fEl) fEl.style.width = `${pct.toFixed(1)}%`;
+        if (remMs <= 0) anyExpired = true;
+      });
+      if (anyExpired && Date.now() - state.lastHudAutoRefreshAt > 1500) {
+        state.lastHudAutoRefreshAt = Date.now();
+        refreshGame(true).catch(() => {});
+      }
+    }, 250);
+
     const saved = loadSession();
     const urlRoom = (new URLSearchParams(window.location.search).get("room") || "").trim();
     if (saved && (!urlRoom || urlRoom === saved.code)) {
@@ -2023,18 +2555,29 @@
         saveSession(null);
       }
     }
-    // 如果 URL 带了 ?room=XXXX（如扫码或从大厅拨盘跳入），直接用本机 deviceId 自动入座（1人1席不重复！）
+    // 如果 URL 带了 ?room=XXXX（如扫码或从大厅拨盘跳入）：
+    // - 大屏模式 (host)：免占位直连，仅展示进度！
+    // - 手机模式 (guest)：用本机 deviceId 自动入座（1人1席不重复！）
     if (urlRoom) {
       try {
+        if (state.role === "host") {
+          const d = await api(`/api/rooms/${encodeURIComponent(urlRoom)}`);
+          saveSession({ code: d.room.code, isScreenOnly: true, token: null, playerId: null });
+          if (d.room.activeGameType) state.targetGame = d.room.activeGameType;
+          else if (d.room.selectedGame) state.targetGame = d.room.selectedGame;
+          connectSocket(d.room.code);
+          await refreshGame(true);
+          return;
+        }
         const deviceId = window.getPartyDeviceId ? window.getPartyDeviceId() : "";
         const d = await api(`/api/rooms/${encodeURIComponent(urlRoom)}/join`, {
           method: "POST",
-          body: JSON.stringify({ deviceId, playerName: state.role === "host" ? "大屏观战" : "" }),
+          body: JSON.stringify({ deviceId, playerName: "" }),
         });
         saveSession({ code: d.room.code, token: d.me.token, playerId: d.me.id });
         if (d.room.activeGameType) state.targetGame = d.room.activeGameType;
         connectSocket(d.room.code);
-        await refreshGame();
+        await refreshGame(true);
         return;
       } catch (e) {
         state.error = e.message;

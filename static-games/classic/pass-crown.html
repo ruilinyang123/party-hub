@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>皇冠大盗（单手机热场版）· PARTY HUB</title>
+  <link rel="stylesheet" href="/arcade-ui.css?v=240" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+    html, body { min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+    body {
+      background-color: #FFF5DC;
+      background-image: radial-gradient(rgba(18,18,18,0.11) 1.5px, transparent 1.5px);
+      background-size: 16px 16px;
+      color: #121212;
+      display: flex; flex-direction: column;
+    }
+    .hud { padding: calc(10px + env(safe-area-inset-top)) 12px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 540px; width: 100%; margin: 0 auto; }
+    .stage { flex: 1; max-width: 540px; width: 100%; margin: 0 auto; padding: 8px 14px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+    .card-box { background: #fff; border: 4px solid #121212; border-radius: 22px; padding: 16px; box-shadow: 6px 6px 0 #121212; text-align: center; }
+    .num-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0; }
+    .num-btn { padding: 12px 0; border: 3px solid #121212; border-radius: 13px; background: #fff; font-size: 16px; font-weight: 900; box-shadow: 3px 3px 0 #121212; cursor: pointer; }
+    .num-btn.active { background: #FFD23F; }
+    .secret-panel { background: #0f172a; color: #fff; border: 4px solid #121212; border-radius: 18px; padding: 16px; text-align: left; }
+    .p-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+    .p-btn { border: 3px solid #121212; border-radius: 14px; background: #fff; padding: 11px; box-shadow: 3px 3px 0 #121212; font-weight: 900; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+    .p-btn.sel { background: #FF4D5A; color: #fff; }
+    .tl-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 3px solid #121212; border-radius: 14px; background: #fff; text-align: left; }
+    .tl-row.thief { background: #ffe4e6; border-color: #e11d48; }
+    .die-chip { width: 38px; height: 38px; border-radius: 10px; background: #FFD23F; border: 2.5px solid #121212; display: flex; align-items: center; justify-content: center; font-weight: 900; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <a href="/" class="arc-btn sm">← 大厅</a>
+    <strong style="font-size:15px;font-weight:900;">👑 皇冠大盗 · 单机传玩</strong>
+    <button class="arc-btn sm" id="btn-reset" type="button">重开</button>
+  </div>
+  <main class="stage" id="app"></main>
+  <script src="/sfx.js?v=240"></script>
+  <script>
+    const AVATARS = ["🦊","🐼","🐯","🐸","🦁","🐰","🐙","🦄"];
+    const ACC_CAP = { 4:0, 5:1, 6:1, 7:2, 8:2 };
+
+    const S = {
+      phase: "setup", // setup | handoff_night | night_view | discuss | handoff_vote | vote_view | ended
+      playerCount: 6,
+      players: [],
+      thiefId: null,
+      thiefDie: 1,
+      accomplices: [],
+      dice: {},
+      byHour: {},
+      inspections: {},
+      votes: {},
+      turnIdx: 0,
+      discLeft: 120,
+      discTimer: null,
+      selected: null,
+      winner: null,
+      winReason: "",
+    };
+
+    function startMatch() {
+      clearInterval(S.discTimer);
+      const n = S.playerCount;
+      S.players = Array.from({ length: n }, (_, i) => ({ id: `p${i+1}`, name: `${i+1}号`, avatar: AVATARS[i] }));
+      const ids = S.players.map(p => p.id);
+      const cap = ACC_CAP[n] ?? 1;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const thiefId = ids[Math.floor(Math.random() * n)];
+        const dice = {};
+        const byHour = { 1:[], 2:[], 3:[], 4:[], 5:[], 6:[] };
+        ids.forEach(id => { const d = 1 + Math.floor(Math.random() * 6); dice[id] = d; byHour[d].push(id); });
+        const td = dice[thiefId];
+        const acc = byHour[td].filter(id => id !== thiefId);
+        if (acc.length <= cap) {
+          S.thiefId = thiefId; S.thiefDie = td; S.accomplices = acc; S.dice = dice; S.byHour = byHour;
+          break;
+        }
+      }
+      S.inspections = {}; S.votes = {}; S.turnIdx = 0; S.discLeft = 120; S.selected = null;
+      S.phase = "handoff_night";
+      render();
+    }
+
+    function startDiscussTimer() {
+      clearInterval(S.discTimer);
+      S.discTimer = setInterval(() => {
+        if (S.phase !== "discuss") { clearInterval(S.discTimer); return; }
+        S.discLeft = Math.max(0, S.discLeft - 1);
+        const el = document.getElementById("cr-timer");
+        if (el) el.textContent = `⏱ ${S.discLeft}s`;
+      }, 1000);
+    }
+
+    function resolveVotes() {
+      const counts = {};
+      Object.values(S.votes).forEach(tid => { if (tid && tid !== "skip") counts[tid] = (counts[tid] || 0) + 1; });
+      const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      const tie = ranked.length >= 2 && ranked[0][1] === ranked[1][1];
+      const accused = (!ranked.length || tie) ? null : ranked[0][0];
+      if (accused === S.thiefId) {
+        S.winner = "guards";
+        S.winReason = `🎯 成功揪出皇冠大盗 ${S.players.find(p => p.id === S.thiefId).name}！守卫阵营获胜！`;
+      } else {
+        S.winner = "thief";
+        S.winReason = accused
+          ? `😈 冤枉了 ${S.players.find(p => p.id === accused).name}！真正的皇冠大盗成功逃脱！`
+          : `😈 平票/弃票无人出局！皇冠大盗阵营直接获胜！`;
+      }
+      S.phase = "ended";
+      render();
+    }
+
+    function render() {
+      const app = document.getElementById("app");
+      const pMap = Object.fromEntries(S.players.map(p => [p.id, p]));
+      if (S.phase === "setup") {
+        app.innerHTML = `
+          <div class="card-box">
+            <div style="font-size:44px;">👑</div>
+            <h2 style="font-size:24px;font-weight:900;margin:6px 0;">皇冠大盗 · 单手机传玩</h2>
+            <p style="font-size:13px;color:#52525b;line-height:1.5;">每人秘密掷出 1~6 点醒来时间，与大盗同点醒来成为共犯，独自醒来的守卫可偷看 1 人点数！3 分钟一局极速捉贼！</p>
+            <div style="margin-top:12px;font-size:13px;font-weight:900;text-align:left;">选择人数（4~8人）：</div>
+            <div class="num-grid">${[4,5,6,7,8].map(n => `<button class="num-btn ${S.playerCount===n?"active":""}" data-n="${n}" type="button">${n}人</button>`).join("")}</div>
+            <button class="arc-btn gold full" id="btn-go" type="button" style="font-size:17px;">🌙 开始深夜发牌</button>
+          </div>`;
+        app.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { S.playerCount = Number(b.dataset.n); render(); });
+        app.querySelector("#btn-go").onclick = startMatch;
+        return;
+      }
+
+      const curP = S.players[S.turnIdx];
+      if (S.phase === "handoff_night") {
+        app.innerHTML = `
+          <div class="card-box" style="padding:30px 18px;">
+            <div style="font-size:52px;">${curP.avatar}</div>
+            <h2 style="font-size:22px;font-weight:900;margin:8px 0;">请把手机交给 ${curP.name}</h2>
+            <p style="font-size:13.5px;color:#52525b;margin-bottom:18px;">私密查看你的醒来点数、皇冠状态与深夜线索（其他人请勿偷看）</p>
+            <button class="arc-btn gold full" id="btn-open" type="button">👁️ 我是 ${curP.name}，翻看信息包</button>
+          </div>`;
+        app.querySelector("#btn-open").onclick = () => { S.phase = "night_view"; render(); };
+        return;
+      }
+
+      if (S.phase === "night_view") {
+        const h = S.dice[curP.id];
+        const isThief = curP.id === S.thiefId;
+        const isAcc = S.accomplices.includes(curP.id);
+        const co = S.byHour[h].filter(id => id !== curP.id);
+        const canInspect = !isThief && co.length === 0 && !S.inspections[curP.id];
+        const insp = S.inspections[curP.id];
+        app.innerHTML = `
+          <div class="card-box">
+            <div class="secret-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:19px;color:#FFD23F;">${isThief ? "👑 皇冠大盗" : isAcc ? "🤝 大盗共犯" : "🛡️ 皇宫守卫"}</strong>
+                <span class="die-chip" style="color:#121212;width:auto;padding:0 10px;">🎲 ${h} 点醒来</span>
+              </div>
+              <div style="margin-top:10px;font-size:14px;font-weight:800;color:${isThief?"#fb7185":h<S.thiefDie?"#4ade80":"#fb7185"};">
+                ${isThief ? "👑 你在这个点亲手偷走了皇冠！" : h < S.thiefDie ? "💎 你醒来时，皇冠还在原地！" : "⚠️ 你醒来时，皇冠已经被偷走了！"}
+              </div>
+              <div style="margin-top:6px;font-size:13px;color:#cbd5e1;">
+                ${co.length ? `👥 与你同点醒来：${co.map(id => `${pMap[id].avatar}${pMap[id].name}`).join("、")}` : "🌙 你是这个点唯一醒来的人！"}
+              </div>
+              ${insp ? `<div style="margin-top:10px;padding:8px;border-radius:10px;background:rgba(56,189,248,0.22);color:#bae6fd;font-weight:800;">🔍 查验结果：${pMap[insp.targetId].name} 是 🎲 ${insp.die} 点</div>` : ""}
+            </div>
+            ${canInspect ? `
+              <div style="margin-top:12px;font-size:13px;font-weight:900;color:#b45309;">✨ 独醒特权：点击下方任意 1 人偷偷查验 TA 的点数</div>
+              <div class="p-grid">
+                ${S.players.filter(p => p.id !== curP.id).map(p => `<button class="p-btn" data-insp="${p.id}" type="button"><span>${p.avatar} ${p.name}</span><span>🔍</span></button>`).join("")}
+              </div>` : ""}
+            <button class="arc-btn gold full" id="btn-next-p" type="button" style="margin-top:14px;">✅ 记住了·隐藏并传给下一位</button>
+          </div>`;
+        app.querySelectorAll("[data-insp]").forEach(b => b.onclick = () => {
+          const tid = b.dataset.insp;
+          S.inspections[curP.id] = { targetId: tid, die: S.dice[tid] };
+          if (window.PartySFX) window.PartySFX.pop();
+          render();
+        });
+        app.querySelector("#btn-next-p").onclick = () => {
+          S.turnIdx++;
+          if (S.turnIdx >= S.players.length) { S.phase = "discuss"; startDiscussTimer(); }
+          else S.phase = "handoff_night";
+          render();
+        };
+        return;
+      }
+
+      if (S.phase === "discuss") {
+        app.innerHTML = `
+          <div class="card-box" style="padding:26px 18px;">
+            <div style="font-size:44px;">🗣️</div>
+            <h2 style="font-size:23px;font-weight:900;margin:6px 0;">全员自由盘点时间</h2>
+            <div id="cr-timer" style="font-size:40px;font-weight:900;color:#dc2626;margin:10px 0;">⏱ ${S.discLeft}s</div>
+            <p style="font-size:13.5px;color:#52525b;line-height:1.55;margin-bottom:16px;">互相询问「你是几点醒的？」「皇冠还在吗？」「有没有撞见别人？」找出说谎的皇冠大盗！</p>
+            <div style="display:flex;gap:8px;">
+              <button class="arc-btn" id="btn-ext" type="button">+30s</button>
+              <button class="arc-btn gold" id="btn-vote" type="button" style="flex:1;">🗳️ 结束讨论·传手机投票</button>
+            </div>
+          </div>`;
+        app.querySelector("#btn-ext").onclick = () => { S.discLeft += 30; render(); };
+        app.querySelector("#btn-vote").onclick = () => { clearInterval(S.discTimer); S.turnIdx = 0; S.selected = null; S.phase = "handoff_vote"; render(); };
+        return;
+      }
+
+      if (S.phase === "handoff_vote") {
+        app.innerHTML = `
+          <div class="card-box" style="padding:30px 18px;">
+            <div style="font-size:52px;">${curP.avatar}</div>
+            <h2 style="font-size:22px;font-weight:900;margin:8px 0;">请把手机交给 ${curP.name} 投票</h2>
+            <button class="arc-btn gold full" id="btn-open" type="button" style="margin-top:14px;">🗳️ 我是 ${curP.name}，去指认大盗</button>
+          </div>`;
+        app.querySelector("#btn-open").onclick = () => { S.selected = null; S.phase = "vote_view"; render(); };
+        return;
+      }
+
+      if (S.phase === "vote_view") {
+        app.innerHTML = `
+          <div class="card-box">
+            <h3 style="font-size:18px;font-weight:900;margin-bottom:10px;">${curP.avatar} ${curP.name} · 指认谁是皇冠大盗？</h3>
+            <div class="p-grid">
+              ${S.players.filter(p => p.id !== curP.id).map(p => `<button class="p-btn ${S.selected===p.id?"sel":""}" data-v="${p.id}" type="button"><span>${p.avatar} ${p.name}</span><span>${S.selected===p.id?"🎯":""}</span></button>`).join("")}
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px;">
+              <button class="arc-btn" id="btn-skip" type="button">弃票</button>
+              <button class="arc-btn gold" id="btn-ok" type="button" style="flex:1;" ${S.selected?"":"disabled"}>🔒 确认指认</button>
+            </div>
+          </div>`;
+        app.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { S.selected = b.dataset.v; render(); });
+        app.querySelector("#btn-skip").onclick = () => { S.votes[curP.id] = "skip"; nextVote(); };
+        app.querySelector("#btn-ok").onclick = () => { S.votes[curP.id] = S.selected; nextVote(); };
+        function nextVote() {
+          S.turnIdx++;
+          if (S.turnIdx >= S.players.length) resolveVotes();
+          else { S.phase = "handoff_vote"; render(); }
+        }
+        return;
+      }
+
+      app.innerHTML = `
+        <div class="card-box">
+          <div style="font-size:44px;">${S.winner === "guards" ? "🛡️" : "👑"}</div>
+          <h2 style="font-size:22px;font-weight:900;margin:6px 0;">${S.winner === "guards" ? "守卫阵营获胜！" : "皇冠大盗获胜！"}</h2>
+          <p style="font-size:13.5px;color:#52525b;margin-bottom:14px;">${S.winReason}</p>
+          <div style="text-align:left;font-size:13px;font-weight:900;margin-bottom:6px;">🕰️ 1 点 → 6 点真相时间轴</div>
+          <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:14px;">
+            ${[1,2,3,4,5,6].map(h => {
+              const ws = S.byHour[h];
+              const isStole = h === S.thiefDie;
+              return `<div class="tl-row ${isStole?"thief":""}">
+                <div class="die-chip">${h}点</div>
+                <div style="flex:1;">
+                  <div style="font-weight:900;font-size:13.5px;">${ws.length ? ws.map(id => `${pMap[id].avatar}${pMap[id].name}${id===S.thiefId?"(👑大盗)":S.accomplices.includes(id)?"(🤝共犯)":""}`).join(" · ") : "无人醒来"}</div>
+                  <div style="font-size:11.5px;color:${isStole?"#e11d48":"#64748b"};">${isStole ? "🚨 皇冠在此刻被偷走！" : h < S.thiefDie ? "💎 皇冠还在原地" : "💨 皇冠已失窃"}</div>
+                </div>
+              </div>`;
+            }).join("")}
+          </div>
+          <button class="arc-btn gold full" id="btn-again" type="button">🔄 再来一局</button>
+        </div>`;
+      app.querySelector("#btn-again").onclick = startMatch;
+    }
+
+    document.getElementById("btn-reset").onclick = () => { clearInterval(S.discTimer); S.phase = "setup"; render(); };
+    render();
+  </script>
+</body>
+</html>

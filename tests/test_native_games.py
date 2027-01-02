@@ -592,6 +592,112 @@ def test_v230_avatars_seats_and_undercover_upgrades():
         pass
 
 
+# ==================== 15. v2.4.0 神算大富翁（Wits）全流程、防作弊、参考估值、存疑回滚与静态资源 ====================
+def test_wits_engine_and_boundaries():
+    # 1. 静态资源与单机版页面 HTTP 200 校验
+    for url in [
+        "/games/classic/pass-wits.html",
+        "/games/classic/pass-crown.html",
+        "/assets/cards/wits-cover.jpg",
+        "/assets/cards/crown-cover.jpg",
+        "/data/wits-questions.json",
+    ]:
+        with urllib.request.urlopen(f"{BASE_URL}{url}") as resp:
+            assert resp.status == 200, f"{url} 应返回 200"
+
+    # 2. 2 人局自动注入预置参考估值（referenceGuesses），答案在 reveal 前严格隐藏
+    code, ps = make_room(2, "神算2人局")
+    st, d = req("POST", f"/hub-api/api/rooms/{code}/game/start", {"gameType": "wits"}, ps[0]["token"])
+    assert st in (200, 201) and d["game"]["phase"] == "guess"
+    # 大屏免占位查看：不带 token 的 GET /game?view=screen 正常返回且隐藏答案与他人估数
+    st_sc, d_sc = req("GET", f"/hub-api/api/rooms/{code}/game?view=screen")
+    assert st_sc == 200 and d_sc["game"]["lastSettlement"] is None and d_sc["game"]["myGuess"] is None
+
+    q = d["game"]["question"]
+    v1 = q["min"]
+    v2 = min(q["max"], q["min"] + 10)
+    assert req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "submit_guess", "value": v1}, ps[0]["token"])[0] == 200
+    # 重复提交必须拦截
+    assert req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "submit_guess", "value": v1}, ps[0]["token"])[0] == 400
+    st2, d2 = req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "submit_guess", "value": v2}, ps[1]["token"])
+    assert st2 == 200 and d2["game"]["phase"] == "discuss"
+    # 2人局应有参考档位（isRef == True）
+    assert any(b["isRef"] for b in d2["game"]["buckets"]), "2~3人局应自动注入参考估值档位"
+
+    # 进入押注 -> 校验非法步长(非5倍数)、超2档、超上限全部拦截
+    req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "to_bet"}, ps[0]["token"])
+    b_ids = [b["id"] for b in d2["game"]["buckets"]]
+    assert req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "submit_bet", "stakes": {b_ids[0]: 3}}, ps[0]["token"])[0] == 400
+    if len(b_ids) >= 3:
+        assert req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "submit_bet", "stakes": {b_ids[0]: 5, b_ids[1]: 5, b_ids[2]: 5}}, ps[0]["token"])[0] == 400
+    assert req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "submit_bet", "stakes": {b_ids[0]: 50}}, ps[0]["token"])[0] == 400
+
+    # 合法押注 -> 自动进入 reveal 结算
+    assert req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "submit_bet", "stakes": {b_ids[0]: 5}}, ps[0]["token"])[0] == 200
+    st_rev, d_rev = req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "submit_bet", "stakes": {b_ids[-1]: 5}}, ps[1]["token"])
+    assert st_rev == 200 and d_rev["game"]["phase"] == "reveal" and d_rev["game"]["lastSettlement"] is not None
+
+    # 本题存疑作废 -> 余额严格回滚至初始 20 并换新题
+    st_void, d_void = req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "void_round"}, ps[0]["token"])
+    assert st_void == 200 and d_void["game"]["phase"] == "guess"
+    assert all(bal == 100 for bal in d_void["game"]["balances"].values()), f"作废回滚后余额应全为100，实际 {d_void['game']['balances']}"
+
+
+# ==================== 16. v2.4.0 皇冠大盗（Crown）共犯上限、独醒查验、平票复投、大屏隐私隔离 ====================
+def test_crown_engine_and_boundaries():
+    # 人数不足 4 人必须拦截
+    code3, ps3 = make_room(3, "皇冠3人拦截")
+    assert req("POST", f"/hub-api/api/rooms/{code3}/game/start", {"gameType": "crown"}, ps3[0]["token"])[0] == 400
+
+    # 6 人标准局
+    code, ps = make_room(6, "皇冠6人局")
+    st, d = req("POST", f"/hub-api/api/rooms/{code}/game/start", {"gameType": "crown"}, ps[0]["token"])
+    assert st in (200, 201) and d["game"]["phase"] == "night"
+
+    # 大屏免占位查看：myPrivate 必须为 None，revealAll 必须为 None
+    st_sc, d_sc = req("GET", f"/hub-api/api/rooms/{code}/game?view=screen")
+    assert st_sc == 200 and d_sc["game"]["myPrivate"] is None and d_sc["game"]["revealAll"] is None
+
+    # 检查每人私密信息包：至少有 1 位玩家，独醒守卫只能查验 1 次且不能查自己
+    inspected_once = False
+    for p in ps:
+        gv = req("GET", f"/hub-api/api/rooms/{code}/game", token=p["token"])[1]["game"]
+        priv = gv["myPrivate"]
+        assert priv is not None and 1 <= priv["die"] <= 6
+        if priv["canInspect"] and not inspected_once:
+            # 查自己必须拦截
+            assert req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "inspect", "targetId": p["id"]}, p["token"])[0] == 400
+            other = next(x["id"] for x in ps if x["id"] != p["id"])
+            st_i, d_i = req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "inspect", "targetId": other}, p["token"])
+            assert st_i == 200 and d_i["game"]["myPrivate"]["inspection"]["targetId"] == other
+            # 第二次查验必须拦截
+            assert req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "inspect", "targetId": other}, p["token"])[0] == 400
+            inspected_once = True
+
+    # 全员 ready -> 自动进 discuss -> to_vote -> 故意制造平票 -> 进入 revote -> 再平票 -> 大盗胜 & 1~6点时间轴完整
+    for p in ps:
+        req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "ready_night"}, p["token"])
+    g_disc = req("GET", f"/hub-api/api/rooms/{code}/game", token=ps[0]["token"])[1]["game"]
+    assert g_disc["phase"] == "discuss"
+    req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "to_vote"}, ps[0]["token"])
+
+    # 3票投 p1，3票投 p2 -> 触发平票复投 revote
+    for idx, p in enumerate(ps):
+        tid = ps[1]["id"] if idx in (0, 2, 4) else ps[0]["id"]
+        req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "vote", "targetId": tid}, p["token"])
+    g_rev = req("GET", f"/hub-api/api/rooms/{code}/game", token=ps[0]["token"])[1]["game"]
+    assert g_rev["phase"] == "revote" and len(g_rev["revoteCandidates"]) == 2
+
+    # 复投再次 3:3 平票 -> 自动结束且大盗方获胜 + 返回 6 小时真相时间轴
+    for idx, p in enumerate(ps):
+        tid = ps[1]["id"] if idx in (0, 2, 4) else ps[0]["id"]
+        req("POST", f"/hub-api/api/rooms/{code}/game/action", {"action": "vote", "targetId": tid}, p["token"])
+    g_end = req("GET", f"/hub-api/api/rooms/{code}/game", token=ps[0]["token"])[1]["game"]
+    assert g_end["phase"] == "ended" and g_end["winner"] == "thief"
+    assert len(g_end["revealAll"]["timeline"]) == 6
+    assert len(g_end["revealAll"]["accomplices"]) <= 1, "6人局共犯上限为1"
+
+
 if __name__ == "__main__":
     run_case("1. 房间踢人 / 机器人增减 / 人数不足拦截", test_room_kick_bots_and_min_players)
     run_case("2. 狼人杀特殊玩法：奶穿 / 连守拦截 / 平票 / 毒杀猎人不开枪", test_werewolf_special_rules)
@@ -607,6 +713,8 @@ if __name__ == "__main__":
     run_case("12. Node 后端协议对齐 & 前端入口与封面资源完整性校验", test_node_and_frontend_parity)
     run_case("13. 5人重复入房防重校验（1设备=1席位 + 自动跳当前游戏 + 会话键统一）", test_five_players_no_duplicate_slots)
     run_case("14. v2.3.0 头像防重 / 踢人重排连续号 / selectedGame / 卧底自爆与10秒结算锁", test_v230_avatars_seats_and_undercover_upgrades)
+    run_case("15. v2.4.0 神算大富翁（Wits）2~3人参考档 / 押注边界 / 存疑回滚 / 静态资源", test_wits_engine_and_boundaries)
+    run_case("16. v2.4.0 皇冠大盗（Crown）共犯上限 / 独醒查验 / 平票复投 / 大屏免占位隐私隔离", test_crown_engine_and_boundaries)
 
     passed = sum(1 for _, s, _ in RESULTS if s == "PASS")
     failed = sum(1 for _, s, _ in RESULTS if s == "FAIL")

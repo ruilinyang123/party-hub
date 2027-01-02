@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 
-COPY server.js games-engine.js ./
+COPY server.js games-engine.js extra-games-engine.js wits-questions.json ./
 
 ENV NODE_ENV=production
 ENV PORT=3020

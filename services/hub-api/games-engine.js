@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const extraGames = require("./extra-games-engine");
 
 // ==================== 精选内置词库 ====================
 const UNDERCOVER_PAIRS = [
@@ -375,6 +376,8 @@ function startGame(room, gameType, options = {}) {
   const players = getSeatedPlayers(room);
   const n = players.length;
 
+  if (gameType === "wits" || gameType === "crown") return extraGames.startExtraGame(room, players, gameType, options);
+
   if (gameType === "werewolf") {
     if (n < 4 || n > 10) throw new Error("狼人杀需要 4~10 名真人玩家加入房间（推荐 6~8 人）");
     const shuffled = buildWerewolfRoles(n, options);
@@ -672,6 +675,8 @@ function handleGameAction(room, actor, payload = {}) {
     room.activeGame = null;
     return null;
   }
+
+  if (g.type === "wits" || g.type === "crown") return extraGames.handleExtraAction(room, g, actor, payload);
 
   // ---------- 狼人杀 ----------
   if (g.type === "werewolf") {
@@ -1403,6 +1408,8 @@ function serializeGameForViewer(room, viewerId, isScreen = false) {
   }));
 
   const viewer = isScreen ? null : viewerId;
+
+  if (g.type === "wits" || g.type === "crown") return extraGames.serializeExtraGame(room, g, players, viewer, isScreen);
 
   if (g.type === "werewolf") {
     const ended = g.phase === "ended";

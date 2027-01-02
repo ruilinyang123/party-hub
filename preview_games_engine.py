@@ -2,6 +2,7 @@
 import random
 import secrets
 import time
+import preview_extra_games as extra_games
 
 UNDERCOVER_PAIRS = [
     ("拿铁", "摩卡"), ("火锅", "麻辣烫"), ("西瓜", "哈密瓜"), ("可乐", "雪碧"),
@@ -267,6 +268,9 @@ def start_game(room, game_type, options=None):
     players = _seated(room)
     n = len(players)
 
+    if game_type in ("wits", "crown"):
+        return extra_games.start_extra_game(room, players, game_type, options)
+
     if game_type == "werewolf":
         if n < 4 or n > 10:
             raise ValueError("狼人杀需要 4~10 名真人玩家加入房间（推荐 6~8 人）")
@@ -447,6 +451,8 @@ def handle_action(room, actor, payload):
         return None
 
     gt = g["type"]
+    if gt in ("wits", "crown"):
+        return extra_games.handle_extra_action(room, g, actor, payload)
     if gt == "werewolf":
         if act == "ready" and g["phase"] == "deal":
             if actor["id"] not in g["readyIds"]:
@@ -924,6 +930,9 @@ def serialize_game(room, viewer_id, is_screen=False):
     players = [{"id": p["id"], "name": p["name"], "avatar": p["avatar"], "seat": p.get("seat"), "isHost": p["id"] == room["hostPlayerId"]} for p in _seated(room)]
     viewer = None if is_screen else viewer_id
     gt = g["type"]
+
+    if gt in ("wits", "crown"):
+        return extra_games.serialize_extra_game(room, g, players, viewer, is_screen)
 
     if gt == "werewolf":
         ended = g["phase"] == "ended"

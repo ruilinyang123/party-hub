@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>神算大富翁（单手机热场版）· PARTY HUB</title>
+  <link rel="stylesheet" href="/arcade-ui.css?v=240" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+    html, body { min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+    body {
+      background-color: #FFF5DC;
+      background-image: radial-gradient(rgba(18,18,18,0.11) 1.5px, transparent 1.5px);
+      background-size: 16px 16px;
+      color: #121212;
+      display: flex; flex-direction: column;
+    }
+    .hud { padding: calc(10px + env(safe-area-inset-top)) 12px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 540px; width: 100%; margin: 0 auto; }
+    .stage { flex: 1; max-width: 540px; width: 100%; margin: 0 auto; padding: 8px 14px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+    .card-box { background: #fff; border: 4px solid #121212; border-radius: 22px; padding: 16px; box-shadow: 6px 6px 0 #121212; }
+    .num-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+    .num-btn { padding: 11px 0; border: 3px solid #121212; border-radius: 13px; background: #fff; font-size: 16px; font-weight: 900; box-shadow: 3px 3px 0 #121212; cursor: pointer; }
+    .num-btn.active { background: #FFD23F; }
+    .q-banner { background: #1e1b4b; color: #fff; border: 4px solid #121212; border-radius: 20px; padding: 16px; box-shadow: 5px 5px 0 #121212; text-align: center; }
+    .q-text { font-size: 19px; font-weight: 900; line-height: 1.45; margin: 6px 0; }
+    .num-screen { background: #0f172a; color: #FFD23F; border: 3.5px solid #121212; border-radius: 15px; padding: 12px 14px; font-size: 28px; font-weight: 900; text-align: right; margin: 10px 0; font-variant-numeric: tabular-nums; }
+    .b-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .b-card { background: #fff; border: 3.5px solid #121212; border-radius: 16px; padding: 11px 10px; box-shadow: 4px 4px 0 #121212; display: flex; flex-direction: column; gap: 6px; }
+    .b-card.win { background: #dcfce7; border-color: #15803d; }
+    .b-card.mine { background: #fef9c3; }
+    .mult-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #FFD23F; border: 2px solid #121212; font-size: 12px; font-weight: 900; }
+    .row-pill { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border: 3px solid #121212; border-radius: 14px; background: #fff; font-weight: 900; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <a href="/" class="arc-btn sm">← 大厅</a>
+    <strong style="font-size:15px;font-weight:900;">💰 神算大富翁 · 单机传玩</strong>
+    <button class="arc-btn sm" id="btn-reset" type="button">重开</button>
+  </div>
+  <main class="stage" id="app"></main>
+  <script src="/sfx.js?v=240"></script>
+  <script>
+    const MULTS = { 1:[1], 2:[2,2], 3:[3,2,3], 4:[3,2,2,3], 5:[4,3,2,3,4], 6:[4,3,2,2,3,4], 7:[5,4,3,2,3,4,5], 8:[5,4,3,2,2,3,4,5] };
+    const AVATARS = ["🦊","🐼","🐯","🐸","🦁","🐰","🐙","🦄"];
+    const FALLBACK_QS = [
+      { id:"q01", question:"北京故宫现存古建筑房间总数是多少间？", answer:8707, unit:"间", precision:0, min:0, max:100000, category:"中国历史", referenceGuesses:[5000,9999], explanation:"故宫博物院实测现存房间共 8707 间。", source:"故宫博物院" },
+      { id:"q02", question:"标准足球场（国际比赛）球门宽度是多少米？", answer:7.32, unit:"米", precision:2, min:1, max:30, category:"体育常识", referenceGuesses:[6,9], explanation:"国际足联标准球门宽 7.32 米、高 2.44 米。", source:"FIFA 规则" },
+      { id:"q03", question:"港珠澳大桥主体工程全长约多少公里？", answer:55, unit:"公里", precision:0, min:1, max:500, category:"超级工程", referenceGuesses:[30,80], explanation:"港珠澳大桥全长约 55 公里，是世界最长跨海大桥。", source:"官方公开资料" },
+      { id:"q04", question:"珠穆朗玛峰 2020 年中尼联合公布的雪面高程是多少米？", answer:8848.86, unit:"米", precision:2, min:1000, max:20000, category:"地理自然", referenceGuesses:[8844,8850], explanation:"2020 年正式公布最新雪面高程为 8848.86 米。", source:"自然资源部" },
+      { id:"q05", question:"地球赤道周长大约是多少公里？", answer:40076, unit:"公里", precision:0, min:1000, max:200000, category:"地理自然", referenceGuesses:[25000,50000], explanation:"地球赤道周长约 40,076 公里。", source:"地理常识" },
+      { id:"q06", question:"一局标准麻将（不含花牌）共有多少张牌？", answer:136, unit:"张", precision:0, min:20, max:300, category:"生活娱乐", referenceGuesses:[108,144], explanation:"万条筒各 36 张 + 东南西北中发白 28 张 = 136 张。", source:"国标麻将" },
+      { id:"q07", question:"人体成年人通常共有多少块骨头？", answer:206, unit:"块", precision:0, min:50, max:500, category:"科学常识", referenceGuesses:[180,240], explanation:"成年人骨骼总数通常为 206 块。", source:"人体解剖学" }
+    ];
+
+    let QUESTIONS = [...FALLBACK_QS];
+    fetch("/data/wits-questions.json").then(r => r.json()).then(d => { if (Array.isArray(d) && d.length) QUESTIONS = d; }).catch(() => {});
+
+    const S = {
+      phase: "setup", // setup | handoff_guess | guess | handoff_bet | bet | reveal | ended
+      playerCount: 4,
+      totalRounds: 5,
+      round: 1,
+      players: [],
+      qList: [],
+      qIdx: 0,
+      turnIdx: 0,
+      input: "",
+      guesses: {},
+      buckets: [],
+      bets: {},
+      draft: {},
+      lastRes: null,
+    };
+
+    const fmt = (v) => { const p = String(v).split("."); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ","); return p.join("."); };
+    const toFix = (v, p) => Math.round(Number(v) * Math.pow(10, p || 0));
+    const shuffle = (a) => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
+
+    function startMatch() {
+      S.players = Array.from({ length: S.playerCount }, (_, i) => ({ id: `p${i+1}`, name: `${i+1}号玩家`, avatar: AVATARS[i % AVATARS.length], bal: 20 }));
+      S.qList = shuffle(QUESTIONS);
+      S.qIdx = 0; S.round = 1;
+      dealRound();
+    }
+
+    function dealRound() {
+      S.players.forEach(p => { if (p.bal < 5) p.bal = 5; });
+      S.q = S.qList[S.qIdx++ % S.qList.length];
+      S.guesses = {}; S.buckets = []; S.bets = {}; S.draft = {}; S.lastRes = null;
+      S.turnIdx = 0; S.input = "";
+      S.phase = "handoff_guess";
+      render();
+    }
+
+    function buildBuckets() {
+      const p = S.q.precision || 0;
+      const map = new Map();
+      Object.entries(S.guesses).forEach(([pid, val]) => {
+        const fi = toFix(val, p);
+        if (!map.has(fi)) map.set(fi, { val, fi, guessers: [], isRef: false });
+        map.get(fi).guessers.push(pid);
+      });
+      if (S.players.length <= 3 && Array.isArray(S.q.referenceGuesses)) {
+        S.q.referenceGuesses.slice(0, 2).forEach(rv => {
+          const fi = toFix(rv, p);
+          if (!map.has(fi)) map.set(fi, { val: rv, fi, guessers: [], isRef: true });
+        });
+      }
+      const arr = [...map.values()].sort((a, b) => a.fi - b.fi);
+      const ms = MULTS[Math.min(8, Math.max(1, arr.length))] || MULTS[8];
+      S.buckets = arr.map((b, i) => ({ id: `b${i}`, ...b, mult: ms[i] || 2 }));
+    }
+
+    function settle() {
+      const ansFi = toFix(S.q.answer, S.q.precision || 0);
+      let minErr = Infinity;
+      S.buckets.forEach(b => { const e = Math.abs(b.fi - ansFi); if (e < minErr) minErr = e; });
+      const winIds = new Set(S.buckets.filter(b => Math.abs(b.fi - ansFi) === minErr).map(b => b.id));
+      const deltas = {};
+      S.players.forEach(p => { deltas[p.id] = 0; });
+      S.buckets.filter(b => winIds.has(b.id) && !b.isRef).forEach(b => {
+        b.guessers.forEach(pid => { deltas[pid] += 5; });
+      });
+      Object.entries(S.bets).forEach(([pid, stakes]) => {
+        Object.entries(stakes).forEach(([bid, amt]) => {
+          const bk = S.buckets.find(x => x.id === bid);
+          if (!bk) return;
+          deltas[pid] += winIds.has(bid) ? amt * (bk.mult - 1) : -amt;
+        });
+      });
+      S.players.forEach(p => { p.bal += deltas[p.id]; });
+      S.lastRes = { winIds: [...winIds], deltas };
+      S.phase = "reveal";
+      render();
+    }
+
+    function render() {
+      const app = document.getElementById("app");
+      if (S.phase === "setup") {
+        app.innerHTML = `
+          <div class="card-box" style="text-align:center;">
+            <div style="font-size:42px;">💰</div>
+            <h2 style="font-size:24px;font-weight:900;margin:6px 0;">神算大富翁 · 单手机版</h2>
+            <p style="font-size:13px;color:#52525b;line-height:1.5;">每人暗箱估一个冷知识数字，亮数后用筹码押注最接近的档位！传手机轮流输入，防偷窥！</p>
+            <div style="margin-top:14px;font-size:13px;font-weight:900;text-align:left;">选择人数：</div>
+            <div class="num-grid">${[2,3,4,5,6,7,8].map(n => `<button class="num-btn ${S.playerCount===n?"active":""}" data-n="${n}" type="button">${n}人</button>`).join("")}</div>
+            <div style="margin-top:8px;font-size:13px;font-weight:900;text-align:left;">本局题数：</div>
+            <div class="num-grid" style="grid-template-columns:repeat(3,1fr);">${[3,5,7].map(r => `<button class="num-btn ${S.totalRounds===r?"active":""}" data-r="${r}" type="button">${r} 题</button>`).join("")}</div>
+            <button class="arc-btn gold full" id="btn-go" type="button" style="margin-top:14px;font-size:17px;">🚀 开始热场</button>
+          </div>`;
+        app.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { S.playerCount = Number(b.dataset.n); render(); });
+        app.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { S.totalRounds = Number(b.dataset.r); render(); });
+        app.querySelector("#btn-go").onclick = startMatch;
+        return;
+      }
+
+      const curP = S.players[S.turnIdx];
+      const qHtml = S.phase !== "ended" ? `
+        <div class="q-banner">
+          <div style="font-size:12px;color:#FFD23F;font-weight:900;">第 ${S.round}/${S.totalRounds} 题 · ${S.q.category} · 单位：${S.q.unit}</div>
+          <div class="q-text">${S.q.question}</div>
+        </div>` : "";
+
+      if (S.phase === "handoff_guess" || S.phase === "handoff_bet") {
+        const isGuess = S.phase === "handoff_guess";
+        app.innerHTML = `${qHtml}
+          <div class="card-box" style="text-align:center;padding:28px 18px;">
+            <div style="font-size:52px;">${curP.avatar}</div>
+            <h2 style="font-size:22px;font-weight:900;margin:8px 0;">请把手机交给 ${curP.name}</h2>
+            <p style="font-size:13.5px;color:#52525b;margin-bottom:18px;">${isGuess ? "暗箱输入你的估值数字（其他人勿看）" : `查看所有匿名估值并押注（余额 🪙${curP.bal}）`}</p>
+            <button class="arc-btn gold full" id="btn-open" type="button" style="font-size:17px;">👋 我是 ${curP.name}，开始${isGuess ? "估数" : "押注"}</button>
+          </div>`;
+        app.querySelector("#btn-open").onclick = () => {
+          S.input = ""; S.draft = {};
+          S.phase = isGuess ? "guess" : "bet";
+          render();
+        };
+        return;
+      }
+
+      if (S.phase === "guess") {
+        app.innerHTML = `${qHtml}
+          <div class="card-box">
+            <div style="font-size:14px;font-weight:900;">${curP.avatar} ${curP.name} 正在暗箱估数</div>
+            <div class="num-screen">${S.input ? fmt(S.input) : "0"} <small style="font-size:14px;color:#94a3b8;">${S.q.unit}</small></div>
+            <div class="arc-kp-grid">
+              ${["1","2","3","4","5","6","7","8","9",(S.q.precision>0?".":"clr"),"0","del"].map(k => `<button class="arc-kp-key ${k==="del"||k==="clr"?"del":""}" data-k="${k}" type="button">${k==="del"?"⌫":k==="clr"?"清空":k}</button>`).join("")}
+            </div>
+            <button class="arc-btn gold full" id="btn-ok" type="button" style="margin-top:12px;">🔒 锁定估值并传给下一位</button>
+          </div>`;
+        app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+          const k = b.dataset.k;
+          if (window.PartySFX) window.PartySFX.tap();
+          if (k === "del") S.input = S.input.slice(0, -1);
+          else if (k === "clr") S.input = "";
+          else if (k === ".") { if (!S.input.includes(".")) S.input = (S.input || "0") + "."; }
+          else if (S.input.length < 11) S.input = S.input === "0" ? k : S.input + k;
+          render();
+        });
+        app.querySelector("#btn-ok").onclick = () => {
+          const v = Number(S.input);
+          if (S.input === "" || !Number.isFinite(v)) return alert("请先输入数字");
+          S.guesses[curP.id] = S.q.precision > 0 ? Number(v.toFixed(S.q.precision)) : Math.round(v);
+          S.turnIdx++;
+          if (S.turnIdx >= S.players.length) {
+            buildBuckets();
+            if (S.buckets.length <= 1) { settle(); return; }
+            S.turnIdx = 0; S.phase = "handoff_bet";
+          } else {
+            S.phase = "handoff_guess";
+          }
+          render();
+        };
+        return;
+      }
+
+      if (S.phase === "bet") {
+        const lim = Math.min(20, curP.bal);
+        const tot = Object.values(S.draft).reduce((a, b) => a + b, 0);
+        const cnt = Object.keys(S.draft).filter(k => S.draft[k] > 0).length;
+        app.innerHTML = `${qHtml}
+          <div class="card-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <strong>${curP.avatar} ${curP.name} · 🪙${curP.bal}</strong>
+              <span class="mult-tag">已押 ${tot} / 上限 ${lim}（最多2档）</span>
+            </div>
+            <div class="b-grid">
+              ${S.buckets.map(b => {
+                const amt = S.draft[b.id] || 0;
+                return `<div class="b-card ${amt>0?"mine":""}">
+                  <div style="display:flex;justify-content:space-between;"><span class="mult-tag">×${b.mult}</span><small>${b.isRef?"参考档":`${b.guessers.length}人`}</small></div>
+                  <div style="font-size:20px;font-weight:900;">${fmt(b.val)} <small>${S.q.unit}</small></div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <button class="arc-btn sm" data-b="${b.id}" data-d="-5" type="button">-5</button>
+                    <strong>${amt}</strong>
+                    <button class="arc-btn sm gold" data-b="${b.id}" data-d="5" type="button">+5</button>
+                  </div>
+                </div>`;
+              }).join("")}
+            </div>
+            <button class="arc-btn gold full" id="btn-lock" type="button" style="margin-top:12px;">🔒 锁定押注（${tot}）</button>
+          </div>`;
+        app.querySelectorAll("[data-b]").forEach(b => b.onclick = () => {
+          const bid = b.dataset.b, d = Number(b.dataset.d);
+          const cur = S.draft[bid] || 0, nxt = Math.max(0, cur + d);
+          if (d > 0 && (tot + d > lim || (cur === 0 && cnt >= 2))) return;
+          if (nxt === 0) delete S.draft[bid]; else S.draft[bid] = nxt;
+          if (window.PartySFX) window.PartySFX.tap();
+          render();
+        });
+        app.querySelector("#btn-lock").onclick = () => {
+          S.bets[curP.id] = { ...S.draft };
+          S.turnIdx++;
+          if (S.turnIdx >= S.players.length) settle();
+          else { S.phase = "handoff_bet"; render(); }
+        };
+        return;
+      }
+
+      if (S.phase === "reveal") {
+        app.innerHTML = `${qHtml}
+          <div class="card-box" style="text-align:center;">
+            <div style="font-size:12px;font-weight:900;color:#15803d;">✅ 权威正确答案</div>
+            <div style="font-size:34px;font-weight:900;margin:4px 0;">${fmt(S.q.answer)} ${S.q.unit}</div>
+            <p style="font-size:12.5px;color:#52525b;margin-bottom:12px;">${S.q.explanation}（${S.q.source}）</p>
+            <div class="b-grid" style="margin-bottom:12px;">
+              ${S.buckets.map(b => `<div class="b-card ${S.lastRes.winIds.includes(b.id)?"win":""}">
+                <div style="display:flex;justify-content:space-between;"><span class="mult-tag">×${b.mult}</span><small>${S.lastRes.winIds.includes(b.id)?"🏆 最接近":""}</small></div>
+                <div style="font-size:18px;font-weight:900;">${fmt(b.val)}</div>
+              </div>`).join("")}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">
+              ${S.players.map(p => {
+                const d = S.lastRes.deltas[p.id] || 0;
+                return `<div class="row-pill"><span>${p.avatar} ${p.name}</span><span style="color:${d>=0?"#15803d":"#dc2626"};">${d>=0?"+":""}${d}（余 🪙${p.bal}）</span></div>`;
+              }).join("")}
+            </div>
+            <button class="arc-btn gold full" id="btn-next" type="button">${S.round >= S.totalRounds ? "🏆 查看终局榜单" : "➡️ 下一题"}</button>
+          </div>`;
+        app.querySelector("#btn-next").onclick = () => {
+          if (S.round >= S.totalRounds) { S.phase = "ended"; render(); }
+          else { S.round++; dealRound(); }
+        };
+        return;
+      }
+
+      const ranked = [...S.players].sort((a, b) => b.bal - a.bal);
+      app.innerHTML = `
+        <div class="card-box" style="text-align:center;">
+          <div style="font-size:48px;">🏆</div>
+          <h2 style="font-size:24px;font-weight:900;margin:6px 0 14px;">神算大富翁 · 终局总榜</h2>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+            ${ranked.map((p, i) => `<div class="row-pill" style="${i===0?"background:#fef08a;":""}"><span>#${i+1} ${p.avatar} ${p.name} ${i===0?"👑":""}</span><span>🪙 ${p.bal}</span></div>`).join("")}
+          </div>
+          <button class="arc-btn gold full" id="btn-again" type="button">🔄 再来一局</button>
+        </div>`;
+      app.querySelector("#btn-again").onclick = startMatch;
+    }
+
+    document.getElementById("btn-reset").onclick = () => { S.phase = "setup"; render(); };
+    render();
+  </script>
+</body>
+</html>
